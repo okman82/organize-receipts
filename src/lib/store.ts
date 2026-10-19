@@ -1,0 +1,239 @@
+import { del, get, set } from "idb-keyval";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ReceiptData } from "../../shared/receipt";
+import type { Quad } from "./crop";
+
+export type ReceiptStatus = "new" | "extracting" | "done" | "error";
+
+export type Folder = { id: string; name: string; createdAt: number };
+
+export type Receipt = {
+  id: string;
+  folderId: string;
+  /** Display number (#1, #2, …) within its folder, shared by the list, the sheet and the PDF captions. */
+  seq: number;
+  createdAt: number;
+  width: number;
+  height: number;
+  status: ReceiptStatus;
+  error?: string;
+  data?: ReceiptData;
+  memo?: string;
+  /** Receipt corners within the stored original photo; absent when the photo was never cropped. */
+  crop?: Quad;
+  /** Clockwise degrees applied on top of the crop (0/90/180/270). */
+  rotation?: number;
+};
+
+export type ReceiptWithImage = Receipt & { blob: Blob; url: string };
+export type NewImage = { blob: Blob; width: number; height: number; original?: Blob | null; crop?: Quad | null };
+
+const META_KEY = "receipts:v1";
+const FOLDERS_KEY = "folders:v1";
+const ACTIVE_FOLDER_KEY = "activeFolder";
+const imgKey = (id: string) => `receipt-img:${id}`;
+const origKey = (id: string) => `receipt-orig:${id}`;
+
+/** "2026년 10월분" for the month containing `date`. */
+export function monthFolderName(date: Date): string {
+  return `${date.getFullYear()}년 ${date.getMonth() + 1}월분`;
+}
+
+/**
+ * Folders and receipts persisted in IndexedDB on this device, so photos survive a reload (or the phone
+ * killing the tab). Metadata lives under one key each; every image blob under its own key so edits
+ * don't rewrite photos.
+ */
+export function useReceipts() {
+  const [receipts, setReceipts] = useState<ReceiptWithImage[]>([]);
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [activeFolderId, setActiveFolderId] = useState<string>("");
+  const [loaded, setLoaded] = useState(false);
+  const latest = useRef(receipts);
+  latest.current = receipts;
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const savedFolders = (await get<Folder[]>(FOLDERS_KEY)) ?? [];
+      const savedMeta = (await get<Receipt[]>(META_KEY)) ?? [];
+      // Receipts saved before folders existed need a home; otherwise start with no folders and let the user make one.
+      if (savedFolders.length === 0 && savedMeta.length > 0)
+        savedFolders.push({ id: newId(), name: monthFolderName(new Date()), createdAt: Date.now() });
+      const fallbackFolder = savedFolders[0]?.id ?? "";
+      const known = new Set(savedFolders.map((f) => f.id));
+
+      const meta = savedMeta.map((r): Receipt => ({
+        ...r,
+        // Receipts saved before folders existed go into the first folder.
+        folderId: r.folderId && known.has(r.folderId) ? r.folderId : fallbackFolder,
+        // An extraction interrupted by a reload never finished; let the user retry it.
+        status: r.status === "extracting" ? "new" : r.status,
+      }));
+      const withImages = await Promise.all(
+        meta.map(async (r) => {
+          const blob = await get<Blob>(imgKey(r.id));
+          return blob ? { ...r, blob, url: URL.createObjectURL(blob) } : null;
+        }),
+      );
+      if (cancelled) return;
+      const stored = readActiveFolder();
+      setFolders(savedFolders);
+      setActiveFolderId(stored && known.has(stored) ? stored : (savedFolders.at(-1)?.id ?? ""));
+      setReceipts(withImages.filter((r): r is ReceiptWithImage => r !== null));
+      setLoaded(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+    const meta: Receipt[] = receipts.map(({ blob: _b, url: _u, ...r }) => r);
+    void set(META_KEY, meta);
+  }, [receipts, loaded]);
+
+  useEffect(() => {
+    if (loaded) void set(FOLDERS_KEY, folders);
+  }, [folders, loaded]);
+
+  useEffect(() => {
+    if (loaded) writeActiveFolder(activeFolderId);
+  }, [activeFolderId, loaded]);
+
+  const nextSeq = (folderId: string) =>
+    latest.current.filter((r) => r.folderId === folderId).reduce((m, r) => Math.max(m, r.seq), 0) + 1;
+
+  const add = useCallback(async (images: NewImage[], folderId: string) => {
+    let seq = nextSeq(folderId) - 1;
+    const added: ReceiptWithImage[] = [];
+    for (const img of images) {
+      const id = newId();
+      await set(imgKey(id), img.blob);
+      if (img.original) await set(origKey(id), img.original);
+      added.push({
+        id,
+        folderId,
+        seq: ++seq,
+        createdAt: Date.now(),
+        width: img.width,
+        height: img.height,
+        status: "new",
+        crop: img.crop ?? undefined,
+        rotation: 0,
+        blob: img.blob,
+        url: URL.createObjectURL(img.blob),
+      });
+    }
+    setReceipts((prev) => [...prev, ...added]);
+    return added;
+  }, []);
+
+  const update = useCallback((id: string, patch: Partial<Receipt>) => {
+    setReceipts((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  }, []);
+
+  /** Swaps the displayed image (after a rotate or re-crop); `original` is stored when given. */
+  const replaceImage = useCallback(
+    async (id: string, img: { blob: Blob; width: number; height: number }, patch: Partial<Receipt> = {}, original?: Blob) => {
+      await set(imgKey(id), img.blob);
+      if (original) await set(origKey(id), original);
+      setReceipts((prev) =>
+        prev.map((r) => {
+          if (r.id !== id) return r;
+          URL.revokeObjectURL(r.url);
+          return { ...r, ...patch, ...img, url: URL.createObjectURL(img.blob) };
+        }),
+      );
+    },
+    [],
+  );
+
+  const getOriginal = useCallback((id: string) => get<Blob>(origKey(id)), []);
+
+  const remove = useCallback(async (ids: string[]) => {
+    const drop = new Set(ids);
+    for (const r of latest.current) {
+      if (drop.has(r.id)) {
+        URL.revokeObjectURL(r.url);
+        await del(imgKey(r.id));
+        await del(origKey(r.id));
+      }
+    }
+    setReceipts((prev) => prev.filter((r) => !drop.has(r.id)));
+  }, []);
+
+  const moveToFolder = useCallback((id: string, folderId: string) => {
+    const seq = nextSeq(folderId);
+    setReceipts((prev) => prev.map((r) => (r.id === id ? { ...r, folderId, seq } : r)));
+  }, []);
+
+  const createFolder = useCallback((name: string) => {
+    const folder: Folder = { id: newId(), name: name.trim(), createdAt: Date.now() };
+    setFolders((prev) => [...prev, folder]);
+    setActiveFolderId(folder.id);
+    return folder;
+  }, []);
+
+  const renameFolder = useCallback((id: string, name: string) => {
+    setFolders((prev) => prev.map((f) => (f.id === id ? { ...f, name: name.trim() } : f)));
+  }, []);
+
+  /** Deletes a folder and every receipt in it. Deleting the last folder leaves none until the user makes one. */
+  const removeFolder = useCallback(
+    async (id: string) => {
+      await remove(latest.current.filter((r) => r.folderId === id).map((r) => r.id));
+      setFolders((prev) => {
+        const rest = prev.filter((f) => f.id !== id);
+        setActiveFolderId((active) => (active === id ? (rest.at(-1)?.id ?? "") : active));
+        return rest;
+      });
+    },
+    [remove],
+  );
+
+  return {
+    receipts,
+    folders,
+    activeFolderId,
+    setActiveFolder: setActiveFolderId,
+    loaded,
+    add,
+    update,
+    replaceImage,
+    getOriginal,
+    remove,
+    moveToFolder,
+    createFolder,
+    renameFolder,
+    removeFolder,
+  };
+}
+
+export type ReceiptStore = ReturnType<typeof useReceipts>;
+
+function readActiveFolder(): string | null {
+  try {
+    return localStorage.getItem(ACTIVE_FOLDER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeActiveFolder(id: string): void {
+  try {
+    localStorage.setItem(ACTIVE_FOLDER_KEY, id);
+  } catch {
+    /* private mode: the choice just isn't remembered */
+  }
+}
+
+/**
+ * crypto.randomUUID() only exists on HTTPS/localhost, and phones reach the dev server over plain
+ * http://192.168.x.x — getRandomValues works everywhere.
+ */
+function newId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}

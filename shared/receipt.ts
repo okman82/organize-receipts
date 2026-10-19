@@ -1,0 +1,36 @@
+import { z } from "zod";
+import { CATEGORIES, PAYMENTS } from "./constants";
+
+export const ReceiptItemSchema = z.object({
+  name: z.string().describe("품목명"),
+  qty: z.number().nullable().describe("수량"),
+  unitPrice: z.number().int().nullable().describe("단가(원)"),
+  amount: z.number().int().nullable().describe("금액(원)"),
+});
+
+export const ReceiptDataSchema = z.object({
+  isReceipt: z.boolean().describe("이미지가 영수증이면 true"),
+  date: z.string().nullable().describe("거래일 YYYY-MM-DD"),
+  time: z.string().nullable().describe("거래시각 HH:MM (24시간)"),
+  merchant: z.string().nullable().describe("가맹점(상호)명"),
+  bizNo: z.string().nullable().describe("사업자등록번호 000-00-00000"),
+  category: z.enum(CATEGORIES).describe("지출 분류"),
+  payment: z.enum(PAYMENTS).describe("결제수단"),
+  cardIssuer: z.string().nullable().describe("카드사 이름 (카드 결제일 때)"),
+  supply: z.number().int().nullable().describe("공급가액(원)"),
+  vat: z.number().int().nullable().describe("부가세(원)"),
+  total: z.number().int().nullable().describe("합계/결제금액(원)"),
+  items: z.array(ReceiptItemSchema).describe("구매 품목"),
+  note: z.string().nullable().describe("읽기 어려웠던 부분 등 확인이 필요한 사항"),
+  rotation: z
+    .enum(["0", "90", "180", "270"])
+    .describe("글자가 똑바로 읽히려면 이미지를 시계 방향으로 돌려야 하는 각도"),
+});
+
+export type ReceiptItem = z.infer<typeof ReceiptItemSchema>;
+export type ReceiptData = z.infer<typeof ReceiptDataSchema>;
+export type Category = (typeof CATEGORIES)[number];
+export type Payment = (typeof PAYMENTS)[number];
+
+export type ExtractRequest = { image: string; mediaType: "image/jpeg" | "image/png" | "image/webp" };
+export type ExtractResponse = { data: ReceiptData } | { error: string };
