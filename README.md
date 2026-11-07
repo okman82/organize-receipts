@@ -1,72 +1,143 @@
-# 영수증 정리 (React PWA)
+<p align="center">
+  <img src="public/icon-512.png" width="96" alt="영수증 정리 아이콘">
+</p>
 
-영수증을 찍으면 Claude가 날짜·가맹점·금액·품목을 읽어 표로 정리하고, 찍은 영수증 여러 장을 A4 PDF 한 파일로 모아 내려받는 웹앱입니다.
+<h1 align="center">영수증 정리</h1>
 
-## 실행
+<p align="center">
+  영수증을 찍으면 날짜·가맹점·금액을 정리하고, 지출결의서 엑셀과 영수증 PDF를 한 번에 만들어 주는 앱
+</p>
+
+<p align="center">
+  <a href="https://organize-receipts.web.app">웹으로 열기</a> ·
+  <a href="https://organize-receipts.web.app/download/organize-receipts.apk">안드로이드 앱 받기 (APK)</a>
+</p>
+
+---
+
+## 주요 기능
+
+| | |
+|---|---|
+| **찍으면 자동 정리** | 영수증을 찍거나 갤러리에서 고르면 AI(제미나이)가 날짜·시각·가맹점·사업자번호·결제수단·공급가액·부가세·합계·품목을 읽습니다. 연속 촬영도 됩니다. |
+| **영수증만 반듯하게** | AI가 사진 속 영수증의 네 꼭짓점과 글자 방향을 찾아 그 부분만 잘라 바로 세웁니다. 상세 화면에서 모서리를 직접 맞출 수도 있습니다. |
+| **월별 폴더** | "2026년 11월분"처럼 폴더를 나눠 모읍니다. 여러 장을 골라 다른 폴더로 한 번에 옮길 수 있습니다. |
+| **지출결의서 엑셀** | 첫 시트가 회사 양식 순서(계정과목 · 일자 · 영수증상 상호 · 금액(원) · 내역)로 나옵니다. 계정과목별 요약, 영수증·품목 시트도 함께 들어갑니다. |
+| **영수증 PDF** | 여러 장을 A4에 자동 배치하고 번호·날짜·금액을 붙입니다. 날짜·가맹점·금액만 담은 정리표 PDF도 있습니다. |
+| **확인 필요 표시** | 합계 누락, 공급가+부가세≠합계, 중복 의심, 참석 인원·거래처명·차량번호 누락을 목록에 표시합니다. |
+| **실패해도 다시** | 인식에 실패하면 자동으로 다시 보내고(3번 즉시, 이후 1·2·5·10·30분), 인터넷이 끊기면 연결될 때 보냅니다. 앱을 닫아도 다음에 이어서 처리합니다. |
+| **저장 · 공유** | 파일을 기기에 저장하거나 카카오톡·메일로 바로 공유합니다. 안드로이드 앱에서는 엑셀 파일도 공유할 수 있습니다. |
+
+## 지출결의서 규칙
+
+영수증 상세 화면의 **지출결의** 칸에서 사진으로는 알 수 없는 내용을 고르면 계정과목이 자동으로 정해집니다.
+
+| 상황 | 계정과목 |
+|---|---|
+| 거래처와 식사 (외부인 1명 이상, "거래처 동석") | 접대비 |
+| 내부 직원 식사 | 복리후생비 |
+| 출장 관련 비용 (식비·숙박비 등 포함, "출장") | 여비교통비 |
+| 법인차량 (유류비·주차비 등) | 차량유지비 |
+| 개인차량 | 여비교통비 |
+| 통신 / 사무용품 | 통신비 / 소모품비 |
+
+- **영수증별로 한 줄**씩 적고, 날짜별로 금액을 합치지 않습니다.
+- **하이패스**는 총 이용 건수와 합계 금액으로 한 줄에 묶습니다.
+- 식사·음료비는 **참석 인원**을 "옥ㅇㅇ 외 3명"처럼 적습니다. 대표자 이름은 다음 영수증에 미리 채워집니다.
+- 접대비는 **거래처명**, 유류비·주차비는 **차량번호**를 적고, 주차비에는 목적지도 적습니다. 차량번호는 법인/개인 차량별로 기억합니다.
+- 계정과목은 직접 골라 바꿀 수도 있습니다.
+
+## 개인정보
+
+- 사진, 정리한 내용, 만든 PDF·엑셀은 **휴대폰(브라우저 IndexedDB) 안에만** 저장됩니다. 파일은 기기에서 바로 만들어집니다.
+- 서버는 인식할 때만 사진을 메모리로 받아 AI에 넘기고 결과만 돌려줍니다. 디스크나 로그에 남기지 않고, 응답에는 `Cache-Control: no-store`를 붙입니다.
+- 제미나이 **무료 등급**을 쓰는 동안에는 보낸 사진을 Google이 서비스 개선에 쓸 수 있습니다. 앱 화면에도 이렇게 안내합니다.
+
+---
+
+## 개발
+
+### 로컬 실행
 
 ```bash
 npm install
-cp .env.example .env   # GEMINI_API_KEY(무료) 또는 ANTHROPIC_API_KEY 입력
-npm run dev            # http://localhost:5173 (같은 Wi-Fi의 폰에서는 Network 주소로 접속)
+cp .env.example .env   # GEMINI_API_KEY 입력 (https://aistudio.google.com/apikey 에서 무료 발급)
+npm run dev            # http://localhost:5173
 ```
 
-배포용: `npm run build && npm start` → `server/index.ts`가 `dist/`와 `/api/extract`를 함께 서비스합니다 (기본 포트 8787, `PORT`로 변경).
+- 같은 Wi-Fi의 폰에서는 화면에 나오는 Network 주소(http)로 접속합니다. 다만 공유, PWA 설치, 오프라인 캐시는 HTTPS나 localhost에서만 동작합니다.
+- `npm run build && npm start`를 실행하면 `server/index.ts`가 `dist/`와 `/api/extract`를 함께 서비스합니다. 기본 포트는 8787이고 `PORT`로 바꿀 수 있습니다.
 
-> PWA 설치(홈 화면 추가)와 오프라인 캐시는 HTTPS 또는 localhost에서만 동작합니다. 폰에서 LAN 주소(http)로 접속해도 촬영·PDF·엑셀은 그대로 쓸 수 있습니다.
+### 인식 엔진
 
-## 폴더 · 자동 자르기
+`.env`의 `EXTRACT_PROVIDER`로 고릅니다. 비워 두면 `GEMINI_API_KEY`가 있을 때 제미나이, 없으면 Claude를 씁니다.
 
-- 상단 폴더 버튼에서 "2026년 11월분"처럼 폴더를 만들고 고릅니다. 촬영·정리표·PDF·엑셀은 지금 고른 폴더 기준이고, 파일 이름에도 폴더 이름이 들어갑니다.
-- AI 인식이 켜져 있으면 AI가 사진 속 주된 영수증의 네 꼭짓점을 찾아 그 부분만 반듯하게 잘라 줍니다(흰 종이에 붙인 영수증, 옆 영수증이 걸친 사진도 처리). AI 인식이 꺼져 있을 때는 바탕보다 확실히 밝은 영수증만 기기에서 자릅니다. 상세 화면의 "자르기"에서 모서리를 직접 맞출 수 있습니다.
-- 글자 방향은 AI 인식 결과(`rotation`)로 판단해 자동으로 돌립니다.
+| 값 | 키 | 비고 |
+|---|---|---|
+| `gemini` | `GEMINI_API_KEY` | 기본 순서는 3.8 Flash → 3.6 Flash → 3.5 Flash → 3.1 Flash-Lite → 3.5 Flash-Lite입니다.<br>모델이 붐비거나(503) 하루 한도를 넘거나(429) 25초 안에 답이 없으면 다음 모델로 넘어갑니다.<br>순서는 `GEMINI_MODELS`로 바꿉니다. |
+| `claude` | `ANTHROPIC_API_KEY` | 유료(토큰 단위)입니다. `server/claude.ts`의 `MODEL`을 바꿔 씁니다. |
 
-## 개인정보 · 공유
+유료 키를 쓰면 영수증 1장에 3.8 Flash는 약 6원, 3.1 Flash-Lite는 약 2.4원이 듭니다(입력 약 2천 토큰, 출력 약 800 토큰 기준).
 
-- 사진, 정리표, PDF, 엑셀은 **서버에 저장하지 않습니다.** 사진과 정리 데이터는 브라우저의 IndexedDB(이 기기)에만 남고, PDF·엑셀은 브라우저에서 바로 만들어집니다.
-- 서버(`/api/extract`)는 인식할 때만 사진을 메모리로 받아 AI(제미나이 또는 Claude)에 넘기고 결과 JSON만 돌려줍니다. 디스크에 쓰거나 로그로 남기지 않으며, 응답에는 `Cache-Control: no-store`를 붙입니다.
-- **공유**: PDF·엑셀·사진을 휴대폰 공유 시트(카카오톡, 메일, 드라이브 등)로 바로 보냅니다(Web Share API). 공유를 지원하지 않는 브라우저에서는 저장 버튼만 보입니다. 공유는 HTTPS 또는 localhost에서만 동작합니다.
-- 기기에서 지우려면 사진 탭의 "전체 삭제"를 누르세요.
+### Firebase 배포
 
-## 구조
+웹은 Firebase Hosting, `/api/**`는 Cloud Functions(`api`, 서울 리전 `asia-northeast3`)에서 돕니다. 함수가 쓰는 API 키는 Secret Manager에 둡니다.
 
-| 경로 | 역할 |
-|---|---|
-| `src/lib/image.ts` | 촬영 사진 EXIF 회전 보정, 긴 변 2000px JPEG로 축소, 자동 자르기 연결, 회전, 인쇄용 리샘플·흑백 |
-| `src/lib/store.ts` | 폴더(예: 2026년 10월분)와 영수증을 IndexedDB에 저장 (새로고침해도 유지) |
-| `src/lib/crop.ts` | 영수증 테두리 자동 찾기(밝기 임계값 + 볼록 껍질) · 원근 보정 자르기 |
-| `src/lib/layout.ts` | PDF 배치 계산 — 자동 맞춤(열 너비에 맞춰 짧은 열부터 채움) / 칸 고정(페이지당 N장) |
-| `src/lib/pdf.ts` | jsPDF로 A4 PDF 생성 (200dpi, 캡션: 번호·날짜·금액) |
-| `src/lib/excel.ts` | SheetJS로 엑셀 생성 — 영수증 / 품목 / 분류별 요약(수식) 시트 |
-| `src/lib/share.ts` | 공유 시트 열기(Web Share) / 기기에 저장 |
-| `src/lib/validate.ts` | 합계 없음, 공급가+부가세≠합계, 품목 합≠합계, 중복 의심 표시 |
-| `server/extract.ts` | `EXTRACT_PROVIDER`에 따라 인식 엔진 선택 |
-| `server/gemini.ts` | 제미나이 API 호출 (JSON 스키마 응답 + zod 검증) |
-| `server/claude.ts` | Claude API 호출 (구조화 출력으로 JSON 스키마 보장) |
-| `shared/receipt.ts` | 인식 결과 스키마 (서버·화면 공용) |
+```bash
+firebase functions:secrets:set GEMINI_API_KEY   # 처음 한 번, 키를 바꿀 때
+npm run deploy                                  # 웹 빌드 + 함수 번들 + 배포
+```
 
-## 인식 엔진
+- 웹만 바꿨다면 `npm run build && firebase deploy --only hosting`
+- 서버만 바꿨다면 `npm run build:functions && firebase deploy --only functions`
 
-`.env`의 `EXTRACT_PROVIDER`로 고릅니다. 비워두면 `GEMINI_API_KEY`가 있을 때 제미나이, 없으면 Claude를 씁니다.
+### 안드로이드 앱 (Capacitor)
 
-| 값 | 키 | 비용 | 참고 |
-|---|---|---|---|
-| `gemini` | `GEMINI_API_KEY` ([AI Studio](https://aistudio.google.com/apikey)에서 무료 발급) | 무료 한도 안에서 0원 | 모델이 붐비거나(503) 하루 한도(모델당 약 20회)를 넘으면 다음 모델로 자동 전환합니다. 순서는 `GEMINI_MODELS`로 변경. 무료 등급은 보낸 내용이 Google 제품 개선에 쓰일 수 있고, 분당·일일 한도가 있습니다 |
-| `claude` | `ANTHROPIC_API_KEY` | 유료 (토큰 단위) | `server/claude.ts`의 `MODEL`이 `claude-opus-5-5`. 거절 시 서버 측 자동 대체(`fallbacks: "default"`) 사용. 비용을 낮추려면 `claude-sonnet-5-5`, `claude-haiku-5-5`(이 경우 `betas`/`fallbacks` 두 줄 삭제) |
-
-`.env`를 바꾼 뒤에는 개발 서버를 다시 시작하세요.
-
-## 안드로이드 앱 (Capacitor)
-
-웹사이트에서는 안드로이드 크롬이 엑셀 파일 공유를 막기 때문에, 같은 코드를 안드로이드 앱으로 포장해 안드로이드 자체 공유(엑셀 포함)를 씁니다. 앱은 인식 서버로 `https://organize-receipts.web.app/api/*`를 부르며, 서버는 앱 주소(`https://localhost`)만 CORS로 허용합니다.
+안드로이드 크롬은 웹사이트에서 엑셀 파일 공유를 막습니다. 그래서 같은 코드를 앱으로 포장해 안드로이드 자체 공유를 씁니다. 앱은 인식 서버로 `https://organize-receipts.web.app/api/*`를 부르고, 서버는 앱 주소(`https://localhost`, `capacitor://localhost`)만 CORS로 허용합니다.
 
 ```bash
 npm run build
 npx cap sync android
 cd android
-# JDK 21 필요 (Android Studio 내장 JDK 25는 Gradle 8.14와 맞지 않음)
 JAVA_HOME=~/.jdks/jdk-21.0.12.1+1 ./gradlew assembleDebug
 # 결과: android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-- 앱 아이콘 원본: `assets/icon-only.png` → `npx @capacitor/assets generate --android`
-- 앱에서는 오프라인 캐시(서비스 워커)를 쓰지 않습니다. 앱 안에 파일이 들어 있기 때문입니다.
+- **JDK 21**이 필요합니다. Android Studio에 들어 있는 JDK 25는 이 Gradle 버전과 맞지 않습니다.
+- 프로젝트 경로에 한글이 있으면 Gradle 빌드가 실패합니다. `C:\dev\…`처럼 영문 경로로 복사해서 빌드하세요.
+- 만든 APK를 `public/download/organize-receipts.apk`에 두고 배포하면 웹의 "앱 받기" 링크로 받을 수 있습니다. 이 파일은 git에 올리지 않습니다.
+- 앱 아이콘은 `public/icon*.png`, `assets/`, `android/app/src/main/res/mipmap-*`에 이미 만들어져 있습니다.
+
+### 구조
+
+| 경로 | 역할 |
+|---|---|
+| `src/App.tsx` | 화면 구성, 촬영·인식 큐, 자동 재시도 |
+| `src/components/Ledger.tsx` | 장부형 메인 화면 (폴더 합계, 날짜별 목록, 여러 장 선택·폴더 이동) |
+| `src/components/ReceiptDetail.tsx` | 영수증 상세·수정, 자르기·회전·다시 인식 |
+| `src/components/ExpenseFields.tsx` | 지출결의 입력 (거래처 동석·출장·차량, 참석자, 거래처명, 차량번호) |
+| `src/components/ExportSheet.tsx` | 엑셀·PDF 내보내기 화면 |
+| `src/lib/expense.ts` | 계정과목 규칙, 참석자 표기, 하이패스 판별, 지출결의서 누락 검사 |
+| `src/lib/excel.ts` | SheetJS 엑셀 생성 (지출결의서, 계정과목별 요약, 영수증, 품목, 분류별 요약) |
+| `src/lib/pdf.ts` · `layout.ts` | 영수증 A4 PDF 생성과 배치 계산 |
+| `src/lib/sheetPdf.ts` | 정리표 PDF (한글을 캔버스로 그려 넣음) |
+| `src/lib/store.ts` | 폴더와 영수증을 IndexedDB에 저장 |
+| `src/lib/image.ts` · `crop.ts` | 사진 축소·회전, AI 꼭짓점으로 원근 보정 자르기 |
+| `src/lib/api.ts` | 인식 요청과 재시도 |
+| `src/lib/share.ts` | 공유(Web Share / 안드로이드 Share), 기기 저장 |
+| `src/lib/backStack.ts` | 뒤로가기 버튼이 앱을 나가지 않고 창부터 닫도록 처리 |
+| `src/lib/validate.ts` | 확인 필요 항목 검사 |
+| `server/gemini.ts` | 제미나이 호출 (JSON 스키마 응답, zod 검증, 모델 자동 전환) |
+| `server/claude.ts` | Claude 호출 (구조화 출력) |
+| `server/prompt.ts` | 인식 지시문 |
+| `server/firebase.ts` | Cloud Functions 진입점 (CORS) |
+| `server/index.ts` | 로컬·자체 서버 진입점 |
+| `shared/receipt.ts` | 인식 결과 스키마 (서버·화면 공용) |
+
+### 기술 스택
+
+React 19 · Vite · TypeScript · vite-plugin-pwa · idb-keyval · jsPDF · SheetJS · zod · @google/genai · Capacitor 8 · Firebase Hosting / Cloud Functions
+
+---
+
+만든 사람: 옥경만 · [ogasa@naver.com](mailto:ogasa@naver.com)
