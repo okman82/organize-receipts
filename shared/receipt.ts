@@ -22,6 +22,9 @@ export const ReceiptDataSchema = z.object({
   total: z.number().int().nullable().describe("합계/결제금액(원)"),
   items: z.array(ReceiptItemSchema).describe("구매 품목"),
   note: z.string().nullable().describe("읽기 어려웠던 부분 등 확인이 필요한 사항"),
+  corners: z
+    .array(z.object({ x: z.number().int(), y: z.number().int() }))
+    .describe("주된 영수증 종이의 네 꼭짓점. 왼쪽 위, 오른쪽 위, 오른쪽 아래, 왼쪽 아래 순서. 사진 기준 0~1000"),
   rotation: z
     .enum(["0", "90", "180", "270"])
     .describe("글자가 똑바로 읽히려면 이미지를 시계 방향으로 돌려야 하는 각도"),

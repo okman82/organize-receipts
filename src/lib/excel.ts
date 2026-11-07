@@ -1,6 +1,7 @@
 import { CATEGORIES } from "../../shared/constants";
+import { ACCOUNTS, accountOf, isHipass, summaryLine } from "./expense";
 import type { Receipt } from "./store";
-import { fileSafe } from "./pdf";
+import { exportName } from "./pdf";
 import { findIssues } from "./validate";
 
 const WON = "#,##0";
@@ -57,12 +58,52 @@ export async function buildExcel(receipts: Receipt[], folderName: string): Promi
   formatNumbers(summary, ["C"], 2, totalRow);
   summary["!cols"] = [{ wch: 12 }, { wch: 8 }, { wch: 14 }];
 
+  // 지출결의서: one line per receipt (no adding up by date), 하이패스 as a single 총 n건 line per 계정과목.
+  const hipass = rows.filter(isHipass);
+  const ledgerRows: (string | number | null)[][] = rows
+    .filter((r) => !isHipass(r))
+    .map((r) => {
+      const d = r.data!;
+      return [accountOf(r) ?? "", d.date, d.merchant, d.total, summaryLine(r)];
+    });
+  for (const account of new Set(hipass.map((r) => accountOf(r) ?? ""))) {
+    const group = hipass.filter((r) => (accountOf(r) ?? "") === account);
+    const dates = group.map((r) => r.data!.date).filter((x): x is string => !!x).sort();
+    const period = dates.length ? (dates[0] === dates.at(-1) ? dates[0] : `${dates[0]} ~ ${dates.at(-1)}`) : "";
+    ledgerRows.push([account, period, "하이패스", group.reduce((s, r) => s + (r.data!.total ?? 0), 0), `총 ${group.length}건`]);
+  }
+  const ledger = XLSX.utils.aoa_to_sheet([["계정과목", "일자", "영수증상 상호", "금액(원)", "내역"], ...ledgerRows]);
+  const ledgerLast = ledgerRows.length + 1;
+  XLSX.utils.sheet_add_aoa(ledger, [["합계"]], { origin: `A${ledgerLast + 1}` });
+  ledger[`D${ledgerLast + 1}`] = { t: "n", f: `SUM(D2:D${ledgerLast})` };
+  ledger["!ref"] = `A1:E${ledgerLast + 1}`;
+  formatNumbers(ledger, ["D"], 2, ledgerLast + 1);
+  formatDates(ledger, "B", 2, ledgerLast);
+  ledger["!cols"] = [12, 11, 24, 12, 40].map((wch) => ({ wch }));
+
+  // 계정과목별 요약 from the 지출결의서 lines.
+  const byAccount = XLSX.utils.aoa_to_sheet([["계정과목", "건수", "합계"], ...ACCOUNTS.map((a) => [a])]);
+  ACCOUNTS.forEach((_, i) => {
+    const row = i + 2;
+    byAccount[`B${row}`] = { t: "n", f: `COUNTIF('지출결의서'!A2:A${ledgerLast},A${row})` };
+    byAccount[`C${row}`] = { t: "n", f: `SUMIF('지출결의서'!A2:A${ledgerLast},A${row},'지출결의서'!D2:D${ledgerLast})` };
+  });
+  const accountTotal = ACCOUNTS.length + 2;
+  byAccount[`A${accountTotal}`] = { t: "s", v: "전체" };
+  byAccount[`B${accountTotal}`] = { t: "n", f: `SUM(B2:B${accountTotal - 1})` };
+  byAccount[`C${accountTotal}`] = { t: "n", f: `SUM(C2:C${accountTotal - 1})` };
+  byAccount["!ref"] = `A1:C${accountTotal}`;
+  formatNumbers(byAccount, ["C"], 2, accountTotal);
+  byAccount["!cols"] = [{ wch: 12 }, { wch: 8 }, { wch: 14 }];
+
   const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ledger, "지출결의서");
+  XLSX.utils.book_append_sheet(wb, byAccount, "계정과목별 요약");
   XLSX.utils.book_append_sheet(wb, receiptSheet, "영수증");
   XLSX.utils.book_append_sheet(wb, itemSheet, "품목");
   XLSX.utils.book_append_sheet(wb, summary, "분류별 요약");
   const bytes = XLSX.write(wb, { bookType: "xlsx", type: "array" }) as ArrayBuffer;
-  return new File([bytes], `영수증정리-${fileSafe(folderName) || new Date().toISOString().slice(0, 10)}.xlsx`, { type: XLSX_MIME });
+  return new File([bytes], exportName(folderName, "xlsx"), { type: XLSX_MIME });
 }
 
 function formatNumbers(sheet: Record<string, unknown>, cols: string[], from: number, to: number): void {

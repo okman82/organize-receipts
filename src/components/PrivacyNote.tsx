@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { API_BASE } from "../lib/platform";
 
 const PROVIDER_LABEL: Record<string, string> = { gemini: "Google 제미나이", claude: "Anthropic Claude" };
 
@@ -7,7 +8,7 @@ export function PrivacyNote() {
   const [provider, setProvider] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/info")
+    fetch(`${API_BASE}/api/info`)
       .then((r) => (r.ok ? r.json() : null))
       .then((info: { provider?: string } | null) => setProvider(info?.provider ?? null))
       .catch(() => setProvider(null));
@@ -21,6 +22,7 @@ export function PrivacyNote() {
         사진·정리표·PDF·엑셀은 <strong>이 기기(브라우저)에만</strong> 저장됩니다. 인식할 때만 사진이 {ai}로 전송되고, 서버에는
         남지 않습니다.
         {provider === "gemini" && " (제미나이 무료 등급은 보낸 내용을 Google이 서비스 개선에 쓸 수 있습니다.)"}
+        <span className="build">버전 {__BUILD__}</span>
       </span>
     </p>
   );

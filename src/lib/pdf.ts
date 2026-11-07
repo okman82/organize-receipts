@@ -40,7 +40,7 @@ export async function buildPdf(
       onProgress?.(++done, receipts.length);
     }
   }
-  return new File([doc.output("blob")], `영수증-${fileSafe(folderName) || today()}.pdf`, { type: "application/pdf" });
+  return new File([doc.output("blob")], exportName(folderName, "pdf"), { type: "application/pdf" });
 }
 
 export function captionFor(r: ReceiptWithImage): string {
@@ -50,9 +50,12 @@ export function captionFor(r: ReceiptWithImage): string {
   return parts.join("  ");
 }
 
-function today(): string {
+/** "{폴더명}-{오늘 날짜}.ext", e.g. "2026년 10월분-2026-10-20.xlsx" — shared by PDF, Excel and CSV.
+ * A `kind` goes between the two ("2026년 10월분-정리표-2026-10-20.pdf") to tell same-type files apart. */
+export function exportName(folderName: string, ext: string, kind?: string): string {
   const d = new Date();
-  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return [fileSafe(folderName) || "영수증", kind, date].filter(Boolean).join("-") + `.${ext}`;
 }
 
 /** Strips characters that file systems or share targets reject. */

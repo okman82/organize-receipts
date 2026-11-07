@@ -24,6 +24,10 @@ export default defineConfig(({ mode }) => {
   Object.assign(process.env, loadEnv(mode, process.cwd(), ""));
 
   return {
+    define: {
+      // Shown at the bottom of the app so it's easy to tell which build a phone is running.
+      __BUILD__: JSON.stringify(new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" }).slice(0, 16)),
+    },
     plugins: [
       react(),
       extractApi(),
@@ -45,7 +49,14 @@ export default defineConfig(({ mode }) => {
             { src: "icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
           ],
         },
-        workbox: { navigateFallbackDenylist: [/^\/api\//] },
+        workbox: {
+          // API calls and file downloads (the APK) must reach the server, not fall back to the app page.
+          navigateFallbackDenylist: [/^\/api\//, /^\/download\//],
+          // Take over open pages as soon as a new build is installed, and drop the previous build's files.
+          skipWaiting: true,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
+        },
       }),
     ],
   };

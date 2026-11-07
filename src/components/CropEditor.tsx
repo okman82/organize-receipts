@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useBackClose } from "../lib/backStack";
 import { FULL_QUAD, type Point, type Quad } from "../lib/crop";
 import { detectInBlob, renderCrop } from "../lib/image";
 import type { ReceiptStore, ReceiptWithImage } from "../lib/store";
@@ -15,6 +16,7 @@ export function CropEditor({ receipt: r, store, onClose }: Props) {
   const [message, setMessage] = useState<string | null>(null);
   const frame = useRef<HTMLDivElement>(null);
   const dragging = useRef<number | null>(null);
+  useBackClose(true, onClose);
 
   useEffect(() => {
     let url = "";

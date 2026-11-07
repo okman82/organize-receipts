@@ -1,3 +1,4 @@
+import { expenseIssues } from "./expense";
 import type { Receipt } from "./store";
 
 /** Problems worth a second look before the sheet is exported. */
@@ -25,6 +26,7 @@ export function findIssues(receipts: Receipt[]): Map<string, string[]> {
       if (other !== undefined) list.push(`#${other}과 중복 의심`);
       else seen.set(key, r.seq);
     }
+    list.push(...expenseIssues(r));
     if (list.length) issues.set(r.id, list);
   }
   return issues;

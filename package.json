@@ -7,10 +7,16 @@
     "dev": "vite --host",
     "build": "tsc -b && vite build",
     "start": "tsx --env-file-if-exists=.env server/index.ts",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "build:functions": "esbuild server/firebase.ts --bundle --platform=node --target=node22 --format=esm --outfile=functions/lib/index.js --packages=external",
+    "deploy": "npm run build && npm run build:functions && firebase deploy"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",
+    "@capacitor/android": "^8.5.3",
+    "@capacitor/core": "^8.5.3",
+    "@capacitor/filesystem": "^8.1.5",
+    "@capacitor/share": "^8.0.3",
     "@google/genai": "^2.30.0",
     "idb-keyval": "^6.3.0",
     "jspdf": "^4.2.1",
@@ -20,10 +26,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.5.3",
     "@types/node": "^26.6.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "esbuild": "^0.28.2",
+    "firebase-functions": "^7.4.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.3.4",

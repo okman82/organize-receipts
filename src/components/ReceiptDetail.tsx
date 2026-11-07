@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 import { CATEGORIES, PAYMENTS } from "../../shared/constants";
 import type { ReceiptData, ReceiptItem } from "../../shared/receipt";
+import { useBackClose } from "../lib/backStack";
 import { emptyData } from "../lib/format";
 import { canShareFile, saveFile, shareFiles } from "../lib/share";
 import type { ReceiptStore, ReceiptWithImage } from "../lib/store";
 import { CropEditor } from "./CropEditor";
 import { ShareIcon } from "./ExportButtons";
-import { confirmReextract, photoFile, rotateQuarter } from "./PhotosTab";
-import { WonInput } from "./SheetTab";
+import { confirmReextract, photoFile, rotateQuarter } from "../lib/actions";
+import { WonInput } from "./WonInput";
 import { StatusBadge } from "./StatusBadge";
+import { ExpenseFields } from "./ExpenseFields";
 
 type Props = {
   receipt: ReceiptWithImage;
@@ -21,6 +23,7 @@ type Props = {
 export function ReceiptDetail({ receipt: r, issues, store, onExtract, onClose }: Props) {
   const d = r.data;
   const [cropping, setCropping] = useState(false);
+  useBackClose(true, onClose);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !cropping && onClose();
@@ -127,6 +130,8 @@ export function ReceiptDetail({ receipt: r, issues, store, onExtract, onClose }:
                   </Field>
                 </div>
 
+                <ExpenseFields receipt={r} store={store} />
+
                 <h3 className="items-title">품목 {d.items.length}개</h3>
                 {d.items.length > 0 && (
                 <table className="items">
@@ -181,11 +186,11 @@ export function ReceiptDetail({ receipt: r, issues, store, onExtract, onClose }:
           </button>
           <div className="spacer" />
           {canShareFile("receipt.jpg", "image/jpeg") ? (
-            <button className="btn" onClick={() => void shareFiles([photoFile(r)], `영수증 #${r.seq}`)}>
+            <button className="btn" onClick={() => void shareFiles([photoFile(r)])}>
               <ShareIcon /> 공유
             </button>
           ) : (
-            <button className="btn" onClick={() => saveFile(photoFile(r))}>
+            <button className="btn" onClick={() => void saveFile(photoFile(r))}>
               사진 저장
             </button>
           )}

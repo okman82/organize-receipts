@@ -15,6 +15,7 @@ export function emptyData(): ReceiptData {
     total: null,
     items: [],
     note: null,
+    corners: [],
     rotation: "0",
   };
 }

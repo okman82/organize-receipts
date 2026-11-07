@@ -17,7 +17,7 @@ npm run dev            # http://localhost:5173 (같은 Wi-Fi의 폰에서는 Net
 ## 폴더 · 자동 자르기
 
 - 상단 폴더 버튼에서 "2026년 11월분"처럼 폴더를 만들고 고릅니다. 촬영·정리표·PDF·엑셀은 지금 고른 폴더 기준이고, 파일 이름에도 폴더 이름이 들어갑니다.
-- 촬영하면 영수증 테두리를 찾아 반듯하게 잘라 줍니다. 영수증이 바탕보다 밝을 때(어두운 책상 위 등) 잘 찾고, 못 찾으면 사진 전체를 씁니다. 상세 화면의 "자르기"에서 모서리를 직접 맞출 수 있습니다.
+- AI 인식이 켜져 있으면 AI가 사진 속 주된 영수증의 네 꼭짓점을 찾아 그 부분만 반듯하게 잘라 줍니다(흰 종이에 붙인 영수증, 옆 영수증이 걸친 사진도 처리). AI 인식이 꺼져 있을 때는 바탕보다 확실히 밝은 영수증만 기기에서 자릅니다. 상세 화면의 "자르기"에서 모서리를 직접 맞출 수 있습니다.
 - 글자 방향은 AI 인식 결과(`rotation`)로 판단해 자동으로 돌립니다.
 
 ## 개인정보 · 공유
@@ -50,7 +50,23 @@ npm run dev            # http://localhost:5173 (같은 Wi-Fi의 폰에서는 Net
 
 | 값 | 키 | 비용 | 참고 |
 |---|---|---|---|
-| `gemini` | `GEMINI_API_KEY` ([AI Studio](https://aistudio.google.com/apikey)에서 무료 발급) | 무료 한도 안에서 0원 | 기본 모델 `gemini-flash-latest`, `GEMINI_MODEL`로 변경. 무료 등급은 보낸 내용이 Google 제품 개선에 쓰일 수 있고, 분당·일일 한도가 있습니다 |
+| `gemini` | `GEMINI_API_KEY` ([AI Studio](https://aistudio.google.com/apikey)에서 무료 발급) | 무료 한도 안에서 0원 | 모델이 붐비거나(503) 하루 한도(모델당 약 20회)를 넘으면 다음 모델로 자동 전환합니다. 순서는 `GEMINI_MODELS`로 변경. 무료 등급은 보낸 내용이 Google 제품 개선에 쓰일 수 있고, 분당·일일 한도가 있습니다 |
 | `claude` | `ANTHROPIC_API_KEY` | 유료 (토큰 단위) | `server/claude.ts`의 `MODEL`이 `claude-opus-5-5`. 거절 시 서버 측 자동 대체(`fallbacks: "default"`) 사용. 비용을 낮추려면 `claude-sonnet-5-5`, `claude-haiku-5-5`(이 경우 `betas`/`fallbacks` 두 줄 삭제) |
 
 `.env`를 바꾼 뒤에는 개발 서버를 다시 시작하세요.
+
+## 안드로이드 앱 (Capacitor)
+
+웹사이트에서는 안드로이드 크롬이 엑셀 파일 공유를 막기 때문에, 같은 코드를 안드로이드 앱으로 포장해 안드로이드 자체 공유(엑셀 포함)를 씁니다. 앱은 인식 서버로 `https://organize-receipts.web.app/api/*`를 부르며, 서버는 앱 주소(`https://localhost`)만 CORS로 허용합니다.
+
+```bash
+npm run build
+npx cap sync android
+cd android
+# JDK 21 필요 (Android Studio 내장 JDK 25는 Gradle 8.14와 맞지 않음)
+JAVA_HOME=~/.jdks/jdk-21.0.12.1+1 ./gradlew assembleDebug
+# 결과: android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+- 앱 아이콘 원본: `assets/icon-only.png` → `npx @capacitor/assets generate --android`
+- 앱에서는 오프라인 캐시(서비스 워커)를 쓰지 않습니다. 앱 안에 파일이 들어 있기 때문입니다.

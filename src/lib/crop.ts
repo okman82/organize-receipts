@@ -39,6 +39,8 @@ export function detectReceipt(source: CanvasImageSource, width: number, height: 
 
   const blob = largestComponent(mask, w, h);
   if (!blob) return null;
+  // On a white page the "receipt" blob is the page itself; only crop when paper and background differ clearly.
+  if (contrast(smooth, mask) < MIN_CONTRAST) return null;
   const ratio = blob.area / (w * h);
   if (ratio < 0.04) return null; // nothing receipt-sized
   if (ratio > 0.85 && blob.touchesAllEdges) return null; // receipt already fills the frame
@@ -120,7 +122,57 @@ export function warpQuad(
   return out;
 }
 
+/**
+ * Turns the AI's receipt corners (0–1000, TL TR BR BL) into a crop quad, padded slightly so edge text is
+ * never cut. Returns null when the corners are unusable or would barely crop anything.
+ */
+export function quadFromCorners(corners: { x: number; y: number }[] | undefined): Quad | null {
+  if (!corners || corners.length !== 4) return null;
+  const pts = corners.map((c) => ({ x: clamp01(c.x / 1000), y: clamp01(c.y / 1000) }));
+  const area = polygonArea(pts);
+  if (area < 0.03 || !isConvexClockwise(pts)) return null;
+  const cx = pts.reduce((s, p) => s + p.x, 0) / 4;
+  const cy = pts.reduce((s, p) => s + p.y, 0) / 4;
+  const padded = pts.map((p) => ({ x: clamp01(cx + (p.x - cx) * CORNER_PAD), y: clamp01(cy + (p.y - cy) * CORNER_PAD) }));
+  if (polygonArea(padded) > 0.95) return null; // the receipt already fills the photo
+  return padded as Quad;
+}
+
+/** Grows the AI's quad by 3% around its center. */
+const CORNER_PAD = 1.03;
+
+function isConvexClockwise(pts: Point[]): boolean {
+  for (let i = 0; i < 4; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % 4];
+    const c = pts[(i + 2) % 4];
+    // Screen coordinates (y down): clockwise turns have a positive cross product.
+    if ((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) <= 0) return false;
+  }
+  return true;
+}
+
 // ---------- detection helpers ----------
+
+/** Mean brightness of the bright side minus the dark side. */
+function contrast(gray: Uint8Array, mask: Uint8Array): number {
+  let inSum = 0;
+  let inN = 0;
+  let outSum = 0;
+  let outN = 0;
+  for (let i = 0; i < gray.length; i++) {
+    if (mask[i]) {
+      inSum += gray[i];
+      inN++;
+    } else {
+      outSum += gray[i];
+      outN++;
+    }
+  }
+  return inN && outN ? inSum / inN - outSum / outN : 0;
+}
+
+const MIN_CONTRAST = 70;
 
 function boxBlur(src: Uint8Array, w: number, h: number): Uint8Array {
   const out = new Uint8Array(src.length);

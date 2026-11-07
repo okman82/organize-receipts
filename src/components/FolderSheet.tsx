@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
+import { useBackClose } from "../lib/backStack";
 import { won } from "../lib/format";
-import { monthFolderName, type ReceiptStore } from "../lib/store";
+import type { ReceiptStore } from "../lib/store";
 
-type Props = { store: ReceiptStore; onClose: () => void };
+type Props = { store: ReceiptStore; onClose: () => void; /** Opened from "새 폴더": put the cursor in the name field. */ startNew?: boolean };
 
 /** Folder picker: switch, create (e.g. "2026년 11월분"), rename and delete folders. */
-export function FolderSheet({ store, onClose }: Props) {
+export function FolderSheet({ store, onClose, startNew }: Props) {
   const { folders, receipts, activeFolderId } = store;
-  const [name, setName] = useState(() => suggestName(folders.map((f) => f.name)));
+  const [name, setName] = useState("");
+  useBackClose(true, onClose);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -100,7 +102,7 @@ export function FolderSheet({ store, onClose }: Props) {
         >
           <label htmlFor="new-folder">새 폴더</label>
           <div className="folder-new-row">
-            <input id="new-folder" value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 2026년 11월분" />
+            <input id="new-folder" autoFocus={startNew} value={name} onChange={(e) => setName(e.target.value)} placeholder="폴더명 입력" />
             <button className="btn primary" type="submit" disabled={!name.trim() || duplicate}>
               만들기
             </button>
@@ -110,19 +112,4 @@ export function FolderSheet({ store, onClose }: Props) {
       </div>
     </div>
   );
-}
-
-/** This month if it has no folder yet, otherwise the month after the latest "YYYY년 M월분" folder. */
-function suggestName(existing: string[]): string {
-  const now = new Date();
-  const thisMonth = monthFolderName(now);
-  if (!existing.includes(thisMonth)) return thisMonth;
-  let latest = new Date(now.getFullYear(), now.getMonth(), 1);
-  for (const n of existing) {
-    const m = /^(\d{4})년 (\d{1,2})월분$/.exec(n);
-    if (!m) continue;
-    const d = new Date(Number(m[1]), Number(m[2]) - 1, 1);
-    if (d > latest) latest = d;
-  }
-  return monthFolderName(new Date(latest.getFullYear(), latest.getMonth() + 1, 1));
 }

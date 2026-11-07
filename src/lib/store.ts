@@ -2,6 +2,7 @@ import { del, get, set } from "idb-keyval";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReceiptData } from "../../shared/receipt";
 import type { Quad } from "./crop";
+import type { Expense } from "./expense";
 
 export type ReceiptStatus = "new" | "extracting" | "done" | "error";
 
@@ -19,10 +20,14 @@ export type Receipt = {
   error?: string;
   data?: ReceiptData;
   memo?: string;
+  /** 지출결의서 details typed in by the user; kept apart from `data` so re-recognition doesn't wipe them. */
+  expense?: Expense;
   /** Receipt corners within the stored original photo; absent when the photo was never cropped. */
   crop?: Quad;
   /** Clockwise degrees applied on top of the crop (0/90/180/270). */
   rotation?: number;
+  /** Set while a temporary failure waits to be retried automatically. */
+  retry?: { attempts: number; next: number };
 };
 
 export type ReceiptWithImage = Receipt & { blob: Blob; url: string };
@@ -67,8 +72,10 @@ export function useReceipts() {
         ...r,
         // Receipts saved before folders existed go into the first folder.
         folderId: r.folderId && known.has(r.folderId) ? r.folderId : fallbackFolder,
-        // An extraction interrupted by a reload never finished; let the user retry it.
-        status: r.status === "extracting" ? "new" : r.status,
+        // A recognition cut off by a reload or closed app is retried automatically right away.
+        ...(r.status === "extracting"
+          ? { status: "error" as const, error: "중단되어 다시 시도합니다", retry: { attempts: r.retry?.attempts ?? 0, next: 0 } }
+          : {}),
       }));
       const withImages = await Promise.all(
         meta.map(async (r) => {
@@ -164,15 +171,22 @@ export function useReceipts() {
     setReceipts((prev) => prev.filter((r) => !drop.has(r.id)));
   }, []);
 
-  const moveToFolder = useCallback((id: string, folderId: string) => {
-    const seq = nextSeq(folderId);
-    setReceipts((prev) => prev.map((r) => (r.id === id ? { ...r, folderId, seq } : r)));
+  /** Moves one or more receipts to the end of another folder, numbered in their current order. */
+  const moveToFolder = useCallback((ids: string | string[], folderId: string) => {
+    const moving = new Set(typeof ids === "string" ? [ids] : ids);
+    const order = latest.current
+      .filter((r) => moving.has(r.id) && r.folderId !== folderId)
+      .sort((a, b) => a.createdAt - b.createdAt || a.seq - b.seq);
+    const first = nextSeq(folderId);
+    const seqs = new Map(order.map((r, i) => [r.id, first + i]));
+    setReceipts((prev) => prev.map((r) => (seqs.has(r.id) ? { ...r, folderId, seq: seqs.get(r.id)! } : r)));
   }, []);
 
-  const createFolder = useCallback((name: string) => {
+  /** Opens the new folder unless `stay` is set (e.g. when it's only a destination for moved receipts). */
+  const createFolder = useCallback((name: string, stay = false) => {
     const folder: Folder = { id: newId(), name: name.trim(), createdAt: Date.now() };
     setFolders((prev) => [...prev, folder]);
-    setActiveFolderId(folder.id);
+    if (!stay) setActiveFolderId(folder.id);
     return folder;
   }, []);
 

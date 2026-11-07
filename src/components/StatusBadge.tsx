@@ -8,10 +8,12 @@ const LABEL: Record<Receipt["status"], string> = {
 };
 
 export function StatusBadge({ receipt }: { receipt: Receipt }) {
+  // A failure that will be retried automatically isn't final yet.
+  const waiting = receipt.status === "error" && Boolean(receipt.retry);
   return (
-    <span className={`badge ${receipt.status}`}>
+    <span className={waiting ? "badge waiting" : `badge ${receipt.status}`}>
       {receipt.status === "extracting" && <span className="spinner" aria-hidden />}
-      {LABEL[receipt.status]}
+      {waiting ? "재시도 대기" : LABEL[receipt.status]}
     </span>
   );
 }
