@@ -1931,3 +1931,57 @@ input.num {
 .hint.warn {
   color: var(--warn);
 }
+
+/* ---------- Android app download (website only) ---------- */
+.apk-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+}
+
+.apk-card:hover {
+  border-color: var(--accent);
+}
+
+.apk-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.apk-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.apk-text strong {
+  font-size: 15px;
+}
+
+.apk-text span {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.apk-arrow {
+  flex: none;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--accent);
+}

@@ -5,13 +5,11 @@ import { buildSheetPdf } from "../lib/sheetPdf";
 import { won } from "../lib/format";
 import type { ReceiptWithImage } from "../lib/store";
 import { ExportButtons } from "./ExportButtons";
-import { isNativeApp } from "../lib/platform";
+import { APK_URL, isNativeApp } from "../lib/platform";
 import { KakaoGuide } from "./KakaoGuide";
 import { PdfTab } from "./PdfTab";
 
 /** Android phones on the website: the installed app can share Excel files, so offer it there. */
-// Each web host (Vercel, Firebase) serves the APK committed in public/download from its own address.
-const APK_URL = "/download/organize-receipts.apk";
 const isAndroidWeb = !isNativeApp && /android/i.test(navigator.userAgent);
 
 type Props = { receipts: ReceiptWithImage[]; folderName: string; onClose: () => void };
