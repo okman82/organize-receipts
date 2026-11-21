@@ -10,5 +10,3 @@ test-receipts
 android
 functions
 assets
-# The "앱 받기" link points to GitHub, so Vercel doesn't need to host the APK.
-public/download

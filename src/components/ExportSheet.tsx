@@ -10,8 +10,8 @@ import { KakaoGuide } from "./KakaoGuide";
 import { PdfTab } from "./PdfTab";
 
 /** Android phones on the website: the installed app can share Excel files, so offer it there. */
-// Served from GitHub (committed with each release), so every web host offers the same latest APK.
-const APK_URL = "https://github.com/okman82/organize-receipts/raw/main/public/download/organize-receipts.apk";
+// Each web host (Vercel, Firebase) serves the APK committed in public/download from its own address.
+const APK_URL = "/download/organize-receipts.apk";
 const isAndroidWeb = !isNativeApp && /android/i.test(navigator.userAgent);
 
 type Props = { receipts: ReceiptWithImage[]; folderName: string; onClose: () => void };

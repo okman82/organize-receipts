@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://organize-receipts.web.app">웹으로 열기</a> ·
-  <a href="https://github.com/okman82/organize-receipts/raw/main/public/download/organize-receipts.apk">안드로이드 앱 받기 (APK)</a>
+  <a href="https://organize-receipts.vercel.app/download/organize-receipts.apk">안드로이드 앱 받기 (APK)</a>
 </p>
 
 ---
@@ -109,7 +109,7 @@ JAVA_HOME=~/.jdks/jdk-21.0.12.1+1 ./gradlew assembleDebug
 
 - **JDK 21**이 필요합니다. Android Studio에 들어 있는 JDK 25는 이 Gradle 버전과 맞지 않습니다.
 - 프로젝트 경로에 한글이 있으면 Gradle 빌드가 실패합니다. `C:\dev\…`처럼 영문 경로로 복사해서 빌드하세요.
-- 만든 APK는 `public/download/organize-receipts.apk`에 두고 **git에 함께 올립니다.** 웹의 "앱 받기" 링크는 GitHub의 이 파일([받기](https://github.com/okman82/organize-receipts/raw/main/public/download/organize-receipts.apk))을 가리키므로, push하면 최신 APK가 바로 배포됩니다.
+- 만든 APK는 `public/download/organize-receipts.apk`에 두고 **git에 함께 올립니다.** 웹의 "앱 받기"는 각 사이트의 `/download/organize-receipts.apk`(예: https://organize-receipts.vercel.app/download/organize-receipts.apk)로 받습니다. 저장소가 비공개라 GitHub 주소로는 다른 사람이 받을 수 없습니다.
 - AI가 준 영수증 꼭짓점은 사진 속 종이 테두리에 맞춰 보정한 뒤 자릅니다(`refineQuad`). Claude·ChatGPT처럼 위치를 대략적으로만 주는 엔진에서도 영수증이 잘리지 않게 하기 위해서입니다.
 - 앱 아이콘은 `public/icon*.png`, `assets/`, `android/app/src/main/res/mipmap-*`에 이미 만들어져 있습니다.
 
