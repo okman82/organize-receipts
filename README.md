@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://organize-receipts.web.app">웹으로 열기</a> ·
+  <a href="https://organize-receipts.vercel.app">웹으로 열기</a> ·
   <a href="https://organize-receipts.vercel.app/download/organize-receipts.apk">안드로이드 앱 받기 (APK)</a>
 </p>
 
@@ -82,22 +82,20 @@ npm run dev            # http://localhost:5173
 
 로컬 개발에서는 앱에 키를 넣지 않으면 `.env`의 키(`EXTRACT_PROVIDER`, `GEMINI_API_KEY` 등)를 씁니다.
 
-### Firebase 배포
+### 배포 (Vercel)
 
-웹은 Firebase Hosting, `/api/**`는 Cloud Functions(`api`, 서울 리전 `asia-northeast3`)에서 돕니다. 함수는 AI 키를 갖지 않습니다.
+**GitHub `main`에 push하면 Vercel이 자동으로 배포합니다.** 사이트: https://organize-receipts.vercel.app
 
-```bash
-npm run deploy   # 웹 빌드 + 함수 번들 + 배포
-```
+- 화면은 `dist/`(`npm run build`), 인식 서버는 `api/extract.ts`·`api/info.ts`(Vercel 함수, 서울 리전 `icn1`, 최대 60초)입니다. 설정은 `vercel.json`.
+- 사용자가 각자 AI 키를 넣는 방식이라 Vercel에 등록할 API 키가 없습니다(`USER_KEYS_ONLY`).
+- Vercel의 Node 실행 환경은 확장자 없는 import를 찾지 못하므로 `server/`·`shared/`의 상대 경로 import에는 `.js`를 붙입니다.
+- 안드로이드 앱(`https://localhost`)이 부를 수 있도록 함수에 CORS를 붙입니다(`server/cors.ts`).
 
-- 함수 배포가 "User code failed to load … Timeout after 10000"으로 실패하면 `FUNCTIONS_DISCOVERY_TIMEOUT=60`을 설정하고 다시 배포하세요.
-
-- 웹만 바꿨다면 `npm run build && firebase deploy --only hosting`
-- 서버만 바꿨다면 `npm run build:functions && firebase deploy --only functions`
+> 예전 Firebase(organize-receipts.web.app) 설정(`firebase.json`, `server/firebase.ts`, `functions/`)은 남아 있지만 더 이상 배포하지 않습니다.
 
 ### 안드로이드 앱 (Capacitor)
 
-안드로이드 크롬은 웹사이트에서 엑셀 파일 공유를 막습니다. 그래서 같은 코드를 앱으로 포장해 안드로이드 자체 공유를 씁니다. 앱은 인식 서버로 `https://organize-receipts.web.app/api/*`를 부르고, 서버는 앱 주소(`https://localhost`, `capacitor://localhost`)만 CORS로 허용합니다.
+안드로이드 크롬은 웹사이트에서 엑셀 파일 공유를 막습니다. 그래서 같은 코드를 앱으로 포장해 안드로이드 자체 공유를 씁니다. 앱은 인식 서버로 `https://organize-receipts.vercel.app/api/*`를 부르고, 서버는 앱 주소(`https://localhost`, `capacitor://localhost`)만 CORS로 허용합니다.
 
 ```bash
 npm run build

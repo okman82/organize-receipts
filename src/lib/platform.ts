@@ -4,4 +4,4 @@ import { Capacitor } from "@capacitor/core";
 export const isNativeApp = Capacitor.isNativePlatform();
 
 /** The app's pages are served from the device, so API calls go to the live site by full address. */
-export const API_BASE = isNativeApp ? "https://organize-receipts.web.app" : "";
+export const API_BASE = isNativeApp ? "https://organize-receipts.vercel.app" : "";

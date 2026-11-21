@@ -212,7 +212,7 @@ export default function App() {
   const onShareApp = async () => {
     const result = await shareApp();
     if (result === "copied") setNotice("앱 주소를 복사했습니다. 원하는 곳에 붙여 넣어 보내세요.");
-    if (result === "failed") setNotice("공유하지 못했습니다. 주소: organize-receipts.web.app");
+    if (result === "failed") setNotice("공유하지 못했습니다. 주소: organize-receipts.vercel.app");
   };
 
   const toggleAuto = (on: boolean) => {

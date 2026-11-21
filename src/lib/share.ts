@@ -79,7 +79,7 @@ function userActivation(): { isActive: boolean } | undefined {
 }
 
 /** Address people should open; the live site even when shared from a local dev copy. */
-const APP_URL = "https://organize-receipts.web.app";
+const APP_URL = "https://organize-receipts.vercel.app";
 
 /**
  * Shares a link to the app itself. Uses the share sheet where there is one, otherwise copies the link.
