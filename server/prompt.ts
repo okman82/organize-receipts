@@ -19,7 +19,11 @@ export const SYSTEM_PROMPT = `너는 한국 영수증(카드전표, 간이영수
 - 보이지 않거나 확실하지 않은 값은 추측하지 말고 null로 두고, 무엇이 불확실한지 note에 짧게 적는다.
 - 영수증이 아닌 사진이면 isReceipt를 false로 하고 나머지는 null/빈 배열/"기타"로 둔다.`;
 
-export const USER_PROMPT = "이 영수증을 정리해줘.";
+/** The request text; the photo's size helps models that are loose with coordinates (Claude, GPT). */
+export function userPrompt(req: { width?: number; height?: number }): string {
+  if (!req.width || !req.height) return "이 영수증을 정리해줘.";
+  return `이 영수증을 정리해줘. 사진 크기는 가로 ${req.width}px, 세로 ${req.height}px이다. corners는 픽셀이 아니라 사진 전체를 0~1000으로 본 비율 좌표로 적는다.`;
+}
 
 export class ExtractError extends Error {
   constructor(

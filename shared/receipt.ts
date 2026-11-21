@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CATEGORIES, PAYMENTS } from "./constants";
+import { CATEGORIES, PAYMENTS } from "./constants.js";
 
 export const ReceiptItemSchema = z.object({
   name: z.string().describe("품목명"),
@@ -35,5 +35,23 @@ export type ReceiptData = z.infer<typeof ReceiptDataSchema>;
 export type Category = (typeof CATEGORIES)[number];
 export type Payment = (typeof PAYMENTS)[number];
 
-export type ExtractRequest = { image: string; mediaType: "image/jpeg" | "image/png" | "image/webp" };
+export const PROVIDERS = ["gemini", "claude", "openai"] as const;
+export type Provider = (typeof PROVIDERS)[number];
+
+/** The user's own AI engine and key, kept on their device and sent with each request (never stored on the server). */
+export type EngineConfig = {
+  provider: Provider;
+  apiKey: string;
+  /** Empty: the engine's default. */
+  model?: string;
+};
+
+export type ExtractRequest = {
+  image: string;
+  mediaType: "image/jpeg" | "image/png" | "image/webp";
+  /** Pixel size of the photo, so the AI can place the corners (and pixel answers can be converted). */
+  width?: number;
+  height?: number;
+  engine?: EngineConfig;
+};
 export type ExtractResponse = { data: ReceiptData } | { error: string };

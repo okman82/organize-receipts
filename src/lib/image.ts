@@ -1,4 +1,4 @@
-import { detectReceipt, warpQuad, type Quad } from "./crop";
+import { detectReceipt, padQuad, refineQuad, warpQuad, type Quad } from "./crop";
 
 /** Longest side of a stored receipt photo. Keeps small print legible while keeping uploads and IndexedDB small. */
 const MAX_SIDE = 2000;
@@ -43,6 +43,16 @@ export async function renderCrop(original: Blob, quad: Quad, rotation: number): 
   try {
     const flat = warpQuad(source.image, source.width, source.height, quad, MAX_SIDE);
     return rotation ? rotateCanvas(flat, rotation) : { blob: await toJpeg(flat), width: flat.width, height: flat.height };
+  } finally {
+    source.close();
+  }
+}
+
+/** Snaps the AI's rough receipt corners to the paper edges in `blob`, then pads them; null if nothing to crop. */
+export async function aiCropQuad(blob: Blob, quad: Quad): Promise<Quad | null> {
+  const source = await decode(blob);
+  try {
+    return padQuad(refineQuad(source.image, source.width, source.height, quad));
   } finally {
     source.close();
   }

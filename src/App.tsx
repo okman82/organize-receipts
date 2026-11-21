@@ -3,13 +3,15 @@ import { FolderSheet } from "./components/FolderSheet";
 import { Intro } from "./components/Intro";
 import { ShareIcon } from "./components/ExportButtons";
 import { Credit } from "./components/Credit";
+import { EngineSheet } from "./components/EngineSheet";
 import { ExportSheet } from "./components/ExportSheet";
 import { Ledger } from "./components/Ledger";
 import { ReceiptDetail } from "./components/ReceiptDetail";
 import { ExtractFailure, extractReceipt, runPool } from "./lib/api";
 import { quadFromCorners } from "./lib/crop";
-import { processPhoto, renderCrop, rotateImage, withTimeout } from "./lib/image";
+import { aiCropQuad, processPhoto, renderCrop, rotateImage, withTimeout } from "./lib/image";
 import { useBackClose } from "./lib/backStack";
+import { currentEngine, onEngineChange } from "./lib/engine";
 import { shareApp } from "./lib/share";
 import { useReceipts, type ReceiptWithImage } from "./lib/store";
 import { findIssues } from "./lib/validate";
@@ -17,7 +19,7 @@ import { findIssues } from "./lib/validate";
 const AUTO_EXTRACT_KEY = "autoExtract";
 const AUTO_CROP_KEY = "autoCrop";
 const INTRO_SEEN_KEY = "introSeen";
-// Two at a time keeps the free Gemini tier (a few requests per minute) from throttling bursts.
+// Two at a time keeps free and low API tiers (a few requests per minute) from throttling bursts.
 const CONCURRENCY = 2;
 const PROCESS_TIMEOUT_MS = 30_000;
 /** Waits between automatic retries of a temporarily failed recognition; one entry per attempt. */
@@ -45,6 +47,11 @@ export default function App() {
   const [autoCrop, setAutoCrop] = useState(() => readFlag(AUTO_CROP_KEY, true));
   const [foldersOpen, setFoldersOpen] = useState<false | "list" | "new">(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [engineOpen, setEngineOpen] = useState(false);
+  // Whether an AI engine and key are set on this device; recognition waits until they are.
+  const [hasEngine, setHasEngine] = useState(() => currentEngine() !== null);
+  useEffect(() => onEngineChange(() => setHasEngine(currentEngine() !== null)), []);
+  const askedForEngine = useRef(false);
   // The intro plays once per browser session.
   const [showIntro, setShowIntro] = useState(() => !readSession(INTRO_SEEN_KEY));
   const cameraInput = useRef<HTMLInputElement>(null);
@@ -82,6 +89,15 @@ export default function App() {
 
   const extract = useCallback(
     (targets: ReceiptWithImage[]) => {
+      // No engine yet: leave the photos waiting and ask for one (once, so automatic retries don't nag).
+      if (!currentEngine()) {
+        if (!askedForEngine.current) {
+          askedForEngine.current = true;
+          setEngineOpen(true);
+        }
+        setNotice("AI 엔진과 API 키를 설정하면 인식합니다.");
+        return Promise.resolve();
+      }
       // Mark the whole batch up front so queued receipts can't be submitted twice.
       for (const r of targets) update(r.id, { status: "extracting", error: undefined });
       return runPool(targets, CONCURRENCY, async (r) => {
@@ -92,13 +108,15 @@ export default function App() {
           return;
         }
         try {
-          const data = await extractReceipt(r.blob, (attempt) =>
+          const data = await extractReceipt(r.blob, { width: r.width, height: r.height }, (attempt) =>
             update(r.id, { error: `잠시 후 다시 시도 중 (${attempt}회)` }),
           );
           // The AI also reports where the receipt is and which way its text faces: crop it out of the
           // photo and turn it upright. A photo already cropped (locally or by hand) is only rotated.
           const turn = Number(data.rotation ?? "0");
-          const quad = settings.current.autoCrop && !r.crop ? quadFromCorners(data.corners) : null;
+          const rough = settings.current.autoCrop && !r.crop ? quadFromCorners(data.corners) : null;
+          // Snap the AI's corners to the paper edges first: some engines only give a rough box.
+          const quad = rough ? await aiCropQuad(r.blob, rough) : null;
           if (quad) {
             const flat = await renderCrop(r.blob, quad, turn);
             // The sent photo becomes the original; any earlier manual rotation is baked into it.
@@ -225,6 +243,13 @@ export default function App() {
             ₩
           </span>
           <h1>영수증 정리</h1>
+          <button
+            className={hasEngine ? "icon-btn app-engine" : "icon-btn app-engine needs"}
+            onClick={() => setEngineOpen(true)}
+            aria-label={hasEngine ? "AI 엔진 설정" : "AI 엔진 설정 필요"}
+          >
+            <GearIcon />
+          </button>
           <button className="icon-btn app-share" onClick={() => void onShareApp()} aria-label="앱 공유">
             <ShareIcon />
           </button>
@@ -232,6 +257,12 @@ export default function App() {
       </header>
 
       <main className="content">
+        {store.loaded && !hasEngine && (
+          <button className="engine-banner" onClick={() => setEngineOpen(true)}>
+            <strong>AI 엔진을 설정해 주세요</strong>
+            <span>제미나이·Claude·ChatGPT 중 하나를 고르고 본인 API 키를 넣으면 영수증을 읽습니다.</span>
+          </button>
+        )}
         {!store.loaded ? (
           <p className="empty">불러오는 중…</p>
         ) : !folder ? (
@@ -327,6 +358,7 @@ export default function App() {
       {exportOpen && folder && (
         <ExportSheet receipts={receipts} folderName={folder.name} onClose={() => setExportOpen(false)} />
       )}
+      {engineOpen && <EngineSheet onClose={() => setEngineOpen(false)} />}
       {foldersOpen && <FolderSheet store={library} startNew={foldersOpen === "new"} onClose={() => setFoldersOpen(false)} />}
 
       {detail && (
@@ -387,4 +419,13 @@ function writeSession(key: string): void {
 function retryLabel(at: number): string {
   const minutes = Math.round((at - Date.now()) / 60_000);
   return minutes <= 1 ? "1분 뒤 자동으로 다시 시도" : `${minutes}분 뒤 자동으로 다시 시도`;
+}
+
+function GearIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+    </svg>
+  );
 }

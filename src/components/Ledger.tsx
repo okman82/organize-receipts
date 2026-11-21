@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useBackClose } from "../lib/backStack";
-import { won } from "../lib/format";
+import { parseWon, won } from "../lib/format";
 import { photoFile } from "../lib/actions";
 import { canShareFile, shareFiles } from "../lib/share";
 import type { Folder, ReceiptStore, ReceiptWithImage } from "../lib/store";
@@ -80,7 +80,7 @@ export function Ledger(props: Props) {
     if (folderId === "new") {
       const name = prompt("새 폴더 이름", "")?.trim();
       if (!name) return;
-      target = store.createFolder(name, true);
+      target = store.createFolder(name, { stay: true });
     }
     if (!target || picked.length === 0) return;
     store.moveToFolder(picked.map((r) => r.id), target.id);
@@ -116,6 +116,14 @@ export function Ledger(props: Props) {
           <span className="stub-won">₩</span>
           {won(total)}
         </p>
+        <BalanceMeter
+          balance={folder.balance}
+          spent={total}
+          onSet={() => {
+            const text = prompt(`"${folder.name}" 잔고 (비우면 표시 안 함)`, folder.balance != null ? String(folder.balance) : "");
+            if (text !== null) store.setFolderBalance(folder.id, parseWon(text));
+          }}
+        />
         <p className="stub-meta">
           영수증 {receipts.length}장
           {issues.size > 0 && <span className="stub-warn">확인 필요 {issues.size}장</span>}
@@ -261,6 +269,40 @@ export function Ledger(props: Props) {
       <PrivacyNote />
       <Credit />
     </section>
+  );
+}
+
+/** 잔고 − 영수증 합계 at a glance: what's left, and a bar of how much of the 잔고 is used. */
+function BalanceMeter({ balance, spent, onSet }: { balance?: number; spent: number; onSet: () => void }) {
+  if (balance == null)
+    return (
+      <button className="balance-add" onClick={onSet}>
+        ＋ 잔고 입력하고 남은 금액 보기
+      </button>
+    );
+  const left = balance - spent;
+  const used = balance > 0 ? spent / balance : spent > 0 ? 1 : 0;
+  const level = left < 0 ? "over" : used >= 0.8 ? "low" : "ok";
+  return (
+    <button className={`balance ${level}`} onClick={onSet} aria-label={`잔고 ${won(balance)}원, ${left < 0 ? `${won(-left)}원 초과` : `남은 금액 ${won(left)}원`}. 눌러서 잔고 바꾸기`}>
+      <span className="balance-row">
+        <span className="balance-label">{left < 0 ? "잔고 초과" : "남은 금액"}</span>
+        <span className="balance-left">
+          {left < 0 && "−"}
+          {won(Math.abs(left))}
+          <small>원</small>
+        </span>
+      </span>
+      <span className="balance-bar" aria-hidden>
+        <span style={{ width: `${Math.min(100, Math.round(used * 100))}%` }} />
+      </span>
+      <span className="balance-row balance-sub">
+        <span>
+          잔고 {won(balance)} − 사용 {won(spent)}
+        </span>
+        <span>{Math.round(used * 100)}% 사용</span>
+      </span>
+    </button>
   );
 }
 

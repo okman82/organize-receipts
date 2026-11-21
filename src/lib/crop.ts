@@ -123,23 +123,128 @@ export function warpQuad(
 }
 
 /**
- * Turns the AI's receipt corners (0–1000, TL TR BR BL) into a crop quad, padded slightly so edge text is
- * never cut. Returns null when the corners are unusable or would barely crop anything.
+ * Turns the AI's receipt corners (0–1000, TL TR BR BL) into a quad (refine and pad it before cropping).
+ * Returns null when the corners are unusable.
  */
 export function quadFromCorners(corners: { x: number; y: number }[] | undefined): Quad | null {
   if (!corners || corners.length !== 4) return null;
   const pts = corners.map((c) => ({ x: clamp01(c.x / 1000), y: clamp01(c.y / 1000) }));
   const area = polygonArea(pts);
   if (area < 0.03 || !isConvexClockwise(pts)) return null;
-  const cx = pts.reduce((s, p) => s + p.x, 0) / 4;
-  const cy = pts.reduce((s, p) => s + p.y, 0) / 4;
-  const padded = pts.map((p) => ({ x: clamp01(cx + (p.x - cx) * CORNER_PAD), y: clamp01(cy + (p.y - cy) * CORNER_PAD) }));
-  if (polygonArea(padded) > 0.95) return null; // the receipt already fills the photo
+  return pts as Quad;
+}
+
+/** Grows a quad by 4% around its center (a little table showing beats cut-off edge text); null if it fills the photo. */
+export function padQuad(quad: Quad): Quad | null {
+  const cx = quad.reduce((s, p) => s + p.x, 0) / 4;
+  const cy = quad.reduce((s, p) => s + p.y, 0) / 4;
+  const padded = quad.map((p) => ({ x: clamp01(cx + (p.x - cx) * CORNER_PAD), y: clamp01(cy + (p.y - cy) * CORNER_PAD) }));
+  if (!isConvexClockwise(padded) || polygonArea(padded) > 0.95) return null;
   return padded as Quad;
 }
 
-/** Grows the AI's quad by 3% around its center. */
-const CORNER_PAD = 1.03;
+const CORNER_PAD = 1.04;
+
+/**
+ * Snaps each side of the AI's quad to the paper edge in the photo. Some models (Claude, GPT) only give a
+ * rough upright box, sometimes cutting off the end of the receipt. For each side, lines near it (shifted
+ * outward up to 12% of the photo, inward only 2% so text is never cut, tilted ±5°) are scored by how
+ * continuously the brightness jumps across them; the nearest strong line wins. Sides with no clear edge
+ * (white receipt on white paper) stay where the AI put them.
+ */
+export function refineQuad(source: CanvasImageSource, width: number, height: number, quad: Quad): Quad {
+  const scale = Math.min(1, REFINE_SIZE / Math.max(width, height));
+  const w = Math.max(1, Math.round(width * scale));
+  const h = Math.max(1, Math.round(height * scale));
+  const ctx = makeCanvas(w, h).getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(source, 0, 0, w, h);
+  const { data } = ctx.getImageData(0, 0, w, h);
+  const raw = new Uint8Array(w * h);
+  for (let i = 0; i < raw.length; i++) raw[i] = (data[i * 4] * 77 + data[i * 4 + 1] * 150 + data[i * 4 + 2] * 29) >> 8;
+  const gray = boxBlur(boxBlur(raw, w, h), w, h);
+  const at = (x: number, y: number) =>
+    gray[Math.max(0, Math.min(h - 1, Math.round(y))) * w + Math.max(0, Math.min(w - 1, Math.round(x)))];
+
+  const px = quad.map((p) => ({ x: p.x * w, y: p.y * h }));
+  const cx = px.reduce((s, p) => s + p.x, 0) / 4;
+  const cy = px.reduce((s, p) => s + p.y, 0) / 4;
+  const outward = 0.12 * Math.max(w, h);
+  const inward = 0.02 * Math.max(w, h);
+  const lines: [Point, Point][] = [];
+  const normals: Point[] = [];
+  for (let i = 0; i < 4; i++) {
+    const A = px[i];
+    const B = px[(i + 1) % 4];
+    const M = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
+    const len = Math.hypot(B.x - A.x, B.y - A.y) || 1;
+    let n = { x: (B.y - A.y) / len, y: -(B.x - A.x) / len };
+    if ((M.x - cx) * n.x + (M.y - cy) * n.y < 0) n = { x: -n.x, y: -n.y };
+    normals.push(n);
+
+    let best = 0;
+    const cands: { d: number; s: number; line: [Point, Point] }[] = [];
+    for (let d = -inward; d <= outward; d += 2) {
+      for (let deg = -5; deg <= 5; deg++) {
+        const r = (deg * Math.PI) / 180;
+        const c = Math.cos(r);
+        const sn = Math.sin(r);
+        const turn = (p: Point) => ({
+          x: M.x + (p.x - M.x) * c - (p.y - M.y) * sn + n.x * d,
+          y: M.y + (p.x - M.x) * sn + (p.y - M.y) * c + n.y * d,
+        });
+        const a = turn(A);
+        const b = turn(B);
+        const nx = n.x * c - n.y * sn;
+        const ny = n.x * sn + n.y * c;
+        let hits = 0;
+        for (let k = 0; k < REFINE_SAMPLES; k++) {
+          const t = 0.1 + (0.8 * k) / (REFINE_SAMPLES - 1);
+          const x = a.x + (b.x - a.x) * t;
+          const y = a.y + (b.y - a.y) * t;
+          if (Math.abs(at(x + nx * 3, y + ny * 3) - at(x - nx * 3, y - ny * 3)) > EDGE_STEP) hits++;
+        }
+        const score = hits / REFINE_SAMPLES;
+        best = Math.max(best, score);
+        cands.push({ d, s: score, line: [a, b] });
+      }
+    }
+    const strong = cands.filter((cd) => cd.s >= Math.max(0.5, best * 0.9));
+    const pick = strong.reduce<(typeof strong)[number] | null>((m, cd) => {
+      if (!m) return cd;
+      const nearer = Math.abs(cd.d) < Math.abs(m.d) - 4;
+      const tieOutward = Math.abs(Math.abs(cd.d) - Math.abs(m.d)) <= 4 && cd.d > m.d;
+      return nearer || tieOutward ? cd : m;
+    }, null);
+    lines.push(pick ? pick.line : [A, B]);
+  }
+
+  // A tilted side can pull one end inward; no corner may sit more than 2% inside either of the AI's
+  // sides that meet there.
+  const inside = (p: Point, side: number) => {
+    const n = normals[side];
+    return (px[side].x - p.x) * n.x + (px[side].y - p.y) * n.y;
+  };
+  const corners = [0, 1, 2, 3].map((i) => {
+    const p = intersect(lines[(i + 3) % 4], lines[i]);
+    return inside(p, (i + 3) % 4) > inward || inside(p, i) > inward ? px[i] : p;
+  });
+  const refined = corners.map((p) => ({ x: clamp01(p.x / w), y: clamp01(p.y / h) }));
+  // Keep the AI's quad if the snapped one came out twisted or much smaller.
+  if (!isConvexClockwise(refined) || polygonArea(refined) < 0.8 * polygonArea(quad)) return quad;
+  return refined as Quad;
+}
+
+const REFINE_SIZE = 800;
+const REFINE_SAMPLES = 40;
+/** Brightness change (0–255) across a line that counts as an edge at that point. */
+const EDGE_STEP = 14;
+
+function intersect([a, b]: [Point, Point], [c, d]: [Point, Point]): Point {
+  const den = (a.x - b.x) * (c.y - d.y) - (a.y - b.y) * (c.x - d.x);
+  if (Math.abs(den) < 1e-9) return b;
+  const t = ((a.x - c.x) * (c.y - d.y) - (a.y - c.y) * (c.x - d.x)) / den;
+  return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+}
 
 function isConvexClockwise(pts: Point[]): boolean {
   for (let i = 0; i < 4; i++) {

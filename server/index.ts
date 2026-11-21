@@ -3,8 +3,8 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { currentProvider } from "./extract";
-import { handleExtract, handleInfo } from "./handler";
+import { serverProvider } from "./extract.js";
+import { handleExtract, handleInfo } from "./handler.js";
 
 const DIST = resolve(fileURLToPath(new URL("../dist", import.meta.url)));
 const PORT = Number(process.env.PORT ?? 8787);
@@ -34,4 +34,4 @@ createServer((req, res) => {
   if (!file.startsWith(DIST) || !existsSync(file) || statSync(file).isDirectory()) file = join(DIST, "index.html");
   res.setHeader("Content-Type", MIME[extname(file)] ?? "application/octet-stream");
   createReadStream(file).pipe(res);
-}).listen(PORT, () => console.log(`영수증 정리 앱: http://localhost:${PORT} (인식 엔진: ${currentProvider()})`));
+}).listen(PORT, () => console.log(`영수증 정리 앱: http://localhost:${PORT} (서버 기본 엔진: ${serverProvider() ?? "없음 — 앱 설정의 키 사용"})`));

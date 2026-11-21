@@ -1,27 +1,20 @@
 import { useEffect, useState } from "react";
-import { API_BASE } from "../lib/platform";
+import { currentEngine, ENGINE_INFO, onEngineChange } from "../lib/engine";
 
-const PROVIDER_LABEL: Record<string, string> = { gemini: "Google 제미나이", claude: "Anthropic Claude" };
-
-/** Tells the user exactly where their receipts go: this device, plus the AI only while recognizing. */
+/** Tells the user exactly where their receipts go: this device, plus their chosen AI only while recognizing. */
 export function PrivacyNote() {
-  const [provider, setProvider] = useState<string | null>(null);
+  const [engine, setEngine] = useState(currentEngine);
+  useEffect(() => onEngineChange(() => setEngine(currentEngine())), []);
 
-  useEffect(() => {
-    fetch(`${API_BASE}/api/info`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((info: { provider?: string } | null) => setProvider(info?.provider ?? null))
-      .catch(() => setProvider(null));
-  }, []);
-
-  const ai = provider ? PROVIDER_LABEL[provider] ?? provider : "AI";
+  const info = engine ? ENGINE_INFO[engine.provider] : null;
+  const ai = info ? `${info.company} ${info.label}` : "설정한 AI";
   return (
     <p className="privacy-note">
       <LockIcon />
       <span>
-        사진·정리표·PDF·엑셀은 <strong>이 기기(브라우저)에만</strong> 저장됩니다. 인식할 때만 사진이 {ai}로 전송되고, 서버에는
-        남지 않습니다.
-        {provider === "gemini" && " (제미나이 무료 등급은 보낸 내용을 Google이 서비스 개선에 쓸 수 있습니다.)"}
+        사진·정리표·PDF·엑셀과 API 키는 <strong>이 기기에만</strong> 저장됩니다. 인식할 때만 사진이 {ai}로 전송되고, 서버에는 남지
+        않습니다.
+        {engine?.provider === "gemini" && " (제미나이 무료 등급 키는 보낸 내용을 Google이 서비스 개선에 쓸 수 있습니다.)"}
         <span className="build">버전 {__BUILD__}</span>
       </span>
     </p>

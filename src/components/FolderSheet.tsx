@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { useBackClose } from "../lib/backStack";
 import { won } from "../lib/format";
-import type { ReceiptStore } from "../lib/store";
+import type { Folder, ReceiptStore } from "../lib/store";
+import { WonInput } from "./WonInput";
 
 type Props = { store: ReceiptStore; onClose: () => void; /** Opened from "새 폴더": put the cursor in the name field. */ startNew?: boolean };
 
-/** Folder picker: switch, create (e.g. "2026년 11월분"), rename and delete folders. */
+/** Folder picker: switch, create (e.g. "2026년 11월분"), set name and 잔고, delete folders. */
 export function FolderSheet({ store, onClose, startNew }: Props) {
   const { folders, receipts, activeFolderId } = store;
   const [name, setName] = useState("");
+  const [balance, setBalance] = useState<number | null>(null);
+  // Folder whose options (이름 · 잔고) are open.
+  const [editing, setEditing] = useState<string | null>(null);
   useBackClose(true, onClose);
 
   useEffect(() => {
@@ -34,13 +38,8 @@ export function FolderSheet({ store, onClose, startNew }: Props) {
 
   const create = () => {
     if (!name.trim() || duplicate) return;
-    store.createFolder(name);
+    store.createFolder(name, { balance: balance ?? undefined });
     onClose();
-  };
-
-  const rename = (id: string, current: string) => {
-    const next = prompt("폴더 이름", current)?.trim();
-    if (next && next !== current) store.renameFolder(id, next);
   };
 
   const remove = (id: string, label: string) => {
@@ -80,14 +79,28 @@ export function FolderSheet({ store, onClose, startNew }: Props) {
                   </span>
                   <span className="folder-stats">
                     {s?.count ?? 0}장 · {won(s?.total ?? 0)}원
+                    {f.balance != null && <BalanceLeft balance={f.balance} spent={s?.total ?? 0} />}
                   </span>
                 </button>
-                <button className="icon-btn" aria-label={`${f.name} 이름 변경`} onClick={() => rename(f.id, f.name)}>
-                  ✎
+                <button
+                  className={editing === f.id ? "icon-btn on" : "icon-btn"}
+                  aria-label={`${f.name} 폴더 설정`}
+                  aria-expanded={editing === f.id}
+                  onClick={() => setEditing(editing === f.id ? null : f.id)}
+                >
+                  ⚙
                 </button>
                 <button className="icon-btn danger" aria-label={`${f.name} 삭제`} onClick={() => remove(f.id, f.name)}>
                   ✕
                 </button>
+                {editing === f.id && (
+                  <FolderOptions
+                    folder={f}
+                    onRename={(next) => store.renameFolder(f.id, next)}
+                    onBalance={(v) => store.setFolderBalance(f.id, v)}
+                    onDone={() => setEditing(null)}
+                  />
+                )}
               </li>
             );
           })}
@@ -107,9 +120,61 @@ export function FolderSheet({ store, onClose, startNew }: Props) {
               만들기
             </button>
           </div>
+          <label className="folder-balance-field">
+            <span>잔고 (선택)</span>
+            <WonInput value={balance} onChange={setBalance} />
+          </label>
           {duplicate && <p className="export-msg">같은 이름의 폴더가 있습니다.</p>}
         </form>
       </div>
+    </div>
+  );
+}
+
+function BalanceLeft({ balance, spent }: { balance: number; spent: number }) {
+  const left = balance - spent;
+  return left < 0 ? (
+    <span className="folder-left over"> · {won(-left)}원 초과</span>
+  ) : (
+    <span className="folder-left"> · 남은 {won(left)}원</span>
+  );
+}
+
+type OptionsProps = {
+  folder: Folder;
+  onRename: (name: string) => void;
+  onBalance: (balance: number | null) => void;
+  onDone: () => void;
+};
+
+/** 폴더 설정: name and 잔고, saved as they're edited. */
+function FolderOptions({ folder, onRename, onBalance, onDone }: OptionsProps) {
+  const [name, setName] = useState(folder.name);
+  const commitName = () => {
+    const next = name.trim();
+    if (next && next !== folder.name) onRename(next);
+    else setName(folder.name);
+  };
+  return (
+    <div className="folder-options">
+      <label className="field">
+        <span>폴더 이름</span>
+        <input value={name} onChange={(e) => setName(e.target.value)} onBlur={commitName} />
+      </label>
+      <label className="field">
+        <span>잔고</span>
+        <WonInput value={folder.balance ?? null} onChange={onBalance} />
+      </label>
+      <p className="hint">잔고를 넣으면 이 폴더 영수증 합계를 뺀 남은 금액을 보여 줍니다. 비우면 표시하지 않습니다.</p>
+      <button
+        className="btn small"
+        onClick={() => {
+          commitName();
+          onDone();
+        }}
+      >
+        완료
+      </button>
     </div>
   );
 }

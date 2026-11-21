@@ -10,6 +10,8 @@ import { KakaoGuide } from "./KakaoGuide";
 import { PdfTab } from "./PdfTab";
 
 /** Android phones on the website: the installed app can share Excel files, so offer it there. */
+// Served from GitHub (committed with each release), so every web host offers the same latest APK.
+const APK_URL = "https://github.com/okman82/organize-receipts/raw/main/public/download/organize-receipts.apk";
 const isAndroidWeb = !isNativeApp && /android/i.test(navigator.userAgent);
 
 type Props = { receipts: ReceiptWithImage[]; folderName: string; onClose: () => void };
@@ -76,7 +78,7 @@ export function ExportSheet({ receipts, folderName, onClose }: Props) {
                   카카오톡으로 엑셀 파일을 보내려면 "엑셀 저장" 후 채팅방에서 ＋ → 파일로 첨부하세요. "공유"는 정리표를 PDF로 보냅니다.
                   {isAndroidWeb && (
                     <>
-                      {" "}안드로이드 앱을 설치하면 엑셀도 공유로 바로 보낼 수 있습니다. <a href="/download/organize-receipts.apk">앱 받기</a>
+                      {" "}안드로이드 앱을 설치하면 엑셀도 공유로 바로 보낼 수 있습니다. <a href={APK_URL}>앱 받기</a>
                     </>
                   )}
                 </p>

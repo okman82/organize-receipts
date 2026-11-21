@@ -1,12 +1,13 @@
+import { createHash } from "node:crypto";
 import { ApiError, createPartFromBase64, FinishReason, GoogleGenAI } from "@google/genai";
 import { z } from "zod";
-import { ReceiptDataSchema, type ExtractRequest, type ReceiptData } from "../shared/receipt";
-import { ExtractError, SYSTEM_PROMPT, USER_PROMPT } from "./prompt";
+import { ReceiptDataSchema, type ExtractRequest, type ReceiptData } from "../shared/receipt.js";
+import { ExtractError, SYSTEM_PROMPT, userPrompt } from "./prompt.js";
 
 /**
  * Tried in order. The free tier caps each model separately (as low as 20 requests a day) and popular
  * models often answer 503 "high demand", so a busy or exhausted model hands the request to the next one.
- * Override with GEMINI_MODELS=a,b,c (or a single GEMINI_MODEL).
+ * Override with GEMINI_MODELS=a,b,c (or a single GEMINI_MODEL), or per user with the model setting.
  */
 const DEFAULT_MODELS = [
   // Latest Flash (3.8) first for the best reading; the rest take over when it's busy or out of quota.
@@ -26,38 +27,42 @@ const MAX_COOLDOWN_MS = 24 * 60 * 60_000;
 // Same schema the Claude path uses, as plain JSON Schema for responseJsonSchema.
 const { $schema: _, ...RESPONSE_SCHEMA } = z.toJSONSchema(ReceiptDataSchema);
 
-let client: GoogleGenAI | undefined;
-/** model → time it may be tried again (in-memory; resets when the server restarts). */
+/** key + model → time it may be tried again (in-memory; resets when the server restarts). */
 const coolingUntil = new Map<string, number>();
 
-export async function extractWithGemini(req: ExtractRequest): Promise<ReceiptData> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new ExtractError(500, ".env 파일에 GEMINI_API_KEY를 설정하세요.");
-  client ??= new GoogleGenAI({ apiKey });
+/**
+ * Reads the receipt with the user's own key. With `model` set only that model is used; otherwise the
+ * default chain, each model skipped for a while after it says it's busy or out of quota for this key.
+ */
+export async function extractWithGemini(req: ExtractRequest, apiKey: string, model?: string): Promise<ReceiptData> {
+  const client = new GoogleGenAI({ apiKey });
+  const keyId = createHash("sha256").update(apiKey).digest("hex").slice(0, 12);
+  const cool = new Map<string, number>(); // this key's view of coolingUntil, by model
+  const models = model ? [model] : configuredModels();
+  for (const m of models) cool.set(m, coolingUntil.get(`${keyId}:${m}`) ?? 0);
 
   const now = Date.now();
-  const models = configuredModels();
-  const ready = models.filter((m) => (coolingUntil.get(m) ?? 0) <= now);
+  const ready = models.filter((m) => cool.get(m)! <= now);
   // If every model is cooling down, still try the one that frees up first rather than failing outright.
-  const order = ready.length ? ready : [...models].sort((a, b) => coolingUntil.get(a)! - coolingUntil.get(b)!).slice(0, 1);
+  const order = ready.length ? ready : [...models].sort((a, b) => cool.get(a)! - cool.get(b)!).slice(0, 1);
 
   let lastError: unknown;
-  for (const model of order) {
+  for (const m of order) {
     try {
-      return await callModel(client, model, req);
+      return await callModel(client, m, req);
     } catch (error) {
       if (isTimeout(error)) {
         lastError = new ExtractError(504, "AI 응답이 늦어 다시 시도합니다.");
-        coolingUntil.set(model, Date.now() + BUSY_COOLDOWN_MS);
-        console.warn(`[gemini] ${model} → no answer in ${MODEL_TIMEOUT_MS / 1000}s, trying next model`);
+        coolingUntil.set(`${keyId}:${m}`, Date.now() + BUSY_COOLDOWN_MS);
+        console.warn(`[gemini] ${m} → no answer in ${MODEL_TIMEOUT_MS / 1000}s, trying next model`);
         continue;
       }
       if (!(error instanceof ApiError) || ![404, 429, 500, 503].includes(error.status)) throw error;
       lastError = error;
       // 404: this model isn't available to the key; don't ask it again today.
       const wait = error.status === 404 ? MAX_COOLDOWN_MS : retryDelayMs(error) ?? BUSY_COOLDOWN_MS;
-      coolingUntil.set(model, Date.now() + Math.min(wait, MAX_COOLDOWN_MS));
-      console.warn(`[gemini] ${model} → ${error.status}, trying next model`);
+      coolingUntil.set(`${keyId}:${m}`, Date.now() + Math.min(wait, MAX_COOLDOWN_MS));
+      console.warn(`[gemini] ${m} → ${error.status}, trying next model`);
     }
   }
   throw lastError;
@@ -66,7 +71,7 @@ export async function extractWithGemini(req: ExtractRequest): Promise<ReceiptDat
 async function callModel(ai: GoogleGenAI, model: string, req: ExtractRequest): Promise<ReceiptData> {
   const response = await ai.models.generateContent({
     model,
-    contents: [{ role: "user", parts: [createPartFromBase64(req.image, req.mediaType), { text: USER_PROMPT }] }],
+    contents: [{ role: "user", parts: [createPartFromBase64(req.image, req.mediaType), { text: userPrompt(req) }] }],
     config: {
       systemInstruction: SYSTEM_PROMPT,
       responseMimeType: "application/json",
@@ -114,15 +119,15 @@ export function geminiHttpError(error: unknown): { status: number; message: stri
   if (!(error instanceof ApiError)) return null;
   // Prepaid billing with no credit left: every model on the key fails the same way, so say so plainly.
   if (error.status === 402)
-    return { status: 500, message: "AI 이용 크레딧이 없습니다. AI Studio에서 크레딧을 충전하거나 무료 키로 바꿔 주세요." };
+    return { status: 402, message: "제미나이 키의 이용 크레딧이 없습니다. AI Studio에서 충전하거나 다른 키를 넣어 주세요." };
   if (error.status === 429)
-    return { status: 429, message: "제미나이 무료 사용 한도를 넘었습니다. 잠시 후(또는 내일) 다시 시도하세요." };
+    return { status: 429, message: "제미나이 사용 한도를 넘었습니다. 잠시 후(또는 내일) 다시 시도하세요." };
   if (error.status === 503) return { status: 503, message: "제미나이 서버가 붐빕니다. 잠시 후 다시 시도합니다." };
   if (error.status === 400 && /api key/i.test(error.message))
-    return { status: 500, message: "서버의 GEMINI_API_KEY가 올바르지 않습니다." };
+    return { status: 401, message: "제미나이 API 키가 올바르지 않습니다. 설정에서 키를 확인하세요." };
   if (error.status === 401 || error.status === 403)
-    return { status: 500, message: "GEMINI_API_KEY 권한 오류입니다. AI Studio에서 키를 확인하세요." };
-  if (error.status === 404) return { status: 500, message: "GEMINI_MODELS에 지정한 모델을 찾을 수 없습니다." };
+    return { status: 401, message: "제미나이 API 키 권한 오류입니다. AI Studio에서 키를 확인하세요." };
+  if (error.status === 404) return { status: 400, message: "지정한 제미나이 모델을 찾을 수 없습니다. 설정의 모델 이름을 확인하세요." };
   if (error.status === 400) return { status: 400, message: `요청 오류: ${error.message}` };
   return { status: 502, message: `제미나이 API 오류 (${error.status})` };
 }

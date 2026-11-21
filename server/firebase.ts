@@ -1,25 +1,23 @@
 // Cloud Functions entry: Firebase Hosting forwards /api/** here (see firebase.json).
-import { defineSecret } from "firebase-functions/params";
+// It holds no AI key: every request carries the user's own engine and key from their device.
 import { onRequest } from "firebase-functions/v2/https";
-import { infoBody, runExtract } from "./handler";
-
-/** Stored in Secret Manager (`firebase functions:secrets:set GEMINI_API_KEY`), exposed as process.env. */
-const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
+import { infoBody, runExtract } from "./handler.js";
 
 /** The installed Android app (Capacitor) loads its pages from https://localhost and calls us cross-origin. */
+// Users bring their own key; ignore any AI key still attached to the service from earlier setups.
+process.env.USER_KEYS_ONLY = "1";
+
 const APP_ORIGINS = new Set(["https://localhost", "capacitor://localhost"]);
 
 export const api = onRequest(
   {
     region: "asia-northeast3",
-    secrets: [GEMINI_API_KEY],
     memory: "512MiB",
     timeoutSeconds: 120,
     maxInstances: 3,
     invoker: "public",
   },
   async (req, res) => {
-    process.env.EXTRACT_PROVIDER ||= "gemini";
     res.set("Cache-Control", "no-store");
     const origin = req.get("origin");
     if (origin && APP_ORIGINS.has(origin)) {

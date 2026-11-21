@@ -1,11 +1,11 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { ExtractRequest, ExtractResponse } from "../shared/receipt";
-import { currentProvider, extractReceipt, toHttpError } from "./extract";
+import type { ExtractRequest, ExtractResponse } from "../shared/receipt.js";
+import { extractReceipt, serverProvider, toHttpError } from "./extract.js";
 
 const MAX_BODY_BYTES = 15 * 1024 * 1024;
 
 /**
- * POST /api/extract — body: { image: base64, mediaType }. Shared by the Vite dev server, server/index.ts
+ * POST /api/extract — body: { image: base64, mediaType, engine? }. Shared by the Vite dev server, server/index.ts
  * and the Cloud Function. The image only lives in memory for the duration of the request: it is
  * forwarded to the AI provider and never written to disk or logged.
  */
@@ -40,13 +40,9 @@ export function handleInfo(_req: IncomingMessage, res: ServerResponse): void {
   res.end(JSON.stringify(infoBody()));
 }
 
+/** The engine a key in the server's .env would use (local development); null on the deployed server. */
 export function infoBody(): { provider: string | null } {
-  try {
-    return { provider: currentProvider() };
-  } catch {
-    // Misconfigured EXTRACT_PROVIDER; /api/extract reports the details.
-    return { provider: null };
-  }
+  return { provider: serverProvider() };
 }
 
 class BodyTooLargeError extends Error {}

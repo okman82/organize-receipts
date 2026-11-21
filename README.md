@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://organize-receipts.web.app">웹으로 열기</a> ·
-  <a href="https://organize-receipts.web.app/download/organize-receipts.apk">안드로이드 앱 받기 (APK)</a>
+  <a href="https://github.com/okman82/organize-receipts/raw/main/public/download/organize-receipts.apk">안드로이드 앱 받기 (APK)</a>
 </p>
 
 ---
@@ -19,7 +19,7 @@
 
 | | |
 |---|---|
-| **찍으면 자동 정리** | 영수증을 찍거나 갤러리에서 고르면 AI(제미나이)가 날짜·시각·가맹점·사업자번호·결제수단·공급가액·부가세·합계·품목을 읽습니다. 연속 촬영도 됩니다. |
+| **찍으면 자동 정리** | 영수증을 찍거나 갤러리에서 고르면 AI(제미나이·Claude·ChatGPT 중 선택)가 날짜·시각·가맹점·사업자번호·결제수단·공급가액·부가세·합계·품목을 읽습니다. 연속 촬영도 됩니다. |
 | **영수증만 반듯하게** | AI가 사진 속 영수증의 네 꼭짓점과 글자 방향을 찾아 그 부분만 잘라 바로 세웁니다. 상세 화면에서 모서리를 직접 맞출 수도 있습니다. |
 | **월별 폴더** | "2026년 11월분"처럼 폴더를 나눠 모읍니다. 여러 장을 골라 다른 폴더로 한 번에 옮길 수 있습니다. |
 | **지출결의서 엑셀** | 첫 시트가 회사 양식 순서(계정과목 · 일자 · 영수증상 상호 · 금액(원) · 내역)로 나옵니다. 계정과목별 요약, 영수증·품목 시트도 함께 들어갑니다. |
@@ -51,7 +51,7 @@
 
 - 사진, 정리한 내용, 만든 PDF·엑셀은 **휴대폰(브라우저 IndexedDB) 안에만** 저장됩니다. 파일은 기기에서 바로 만들어집니다.
 - 서버는 인식할 때만 사진을 메모리로 받아 AI에 넘기고 결과만 돌려줍니다. 디스크나 로그에 남기지 않고, 응답에는 `Cache-Control: no-store`를 붙입니다.
-- 제미나이 **무료 등급**을 쓰는 동안에는 보낸 사진을 Google이 서비스 개선에 쓸 수 있습니다. 앱 화면에도 이렇게 안내합니다.
+- AI 키는 사용자가 넣은 본인 키이며 그 기기에만 저장됩니다. 제미나이 **무료 등급** 키는 보낸 사진을 Google이 서비스 개선에 쓸 수 있습니다.
 
 ---
 
@@ -68,25 +68,29 @@ npm run dev            # http://localhost:5173
 - 같은 Wi-Fi의 폰에서는 화면에 나오는 Network 주소(http)로 접속합니다. 다만 공유, PWA 설치, 오프라인 캐시는 HTTPS나 localhost에서만 동작합니다.
 - `npm run build && npm start`를 실행하면 `server/index.ts`가 `dist/`와 `/api/extract`를 함께 서비스합니다. 기본 포트는 8787이고 `PORT`로 바꿀 수 있습니다.
 
-### 인식 엔진
+### AI 엔진 (사용자 키)
 
-`.env`의 `EXTRACT_PROVIDER`로 고릅니다. 비워 두면 `GEMINI_API_KEY`가 있을 때 제미나이, 없으면 Claude를 씁니다.
+앱의 **⚙ AI 엔진 설정**에서 엔진을 고르고 **본인 API 키**를 넣어야 인식합니다. 키는 그 기기에만 저장되고, 인식할 때마다 사진과 함께 서버를 거쳐 AI 회사로 전달됩니다. 서버는 키를 저장하거나 기록하지 않으며, 배포된 서버는 자체 키를 쓰지 않습니다(`USER_KEYS_ONLY`).
 
-| 값 | 키 | 비고 |
-|---|---|---|
-| `gemini` | `GEMINI_API_KEY` | 기본 순서는 3.8 Flash → 3.6 Flash → 3.5 Flash → 3.1 Flash-Lite → 3.5 Flash-Lite입니다.<br>모델이 붐비거나(503) 하루 한도를 넘거나(429) 25초 안에 답이 없으면 다음 모델로 넘어갑니다.<br>순서는 `GEMINI_MODELS`로 바꿉니다. |
-| `claude` | `ANTHROPIC_API_KEY` | 유료(토큰 단위)입니다. `server/claude.ts`의 `MODEL`을 바꿔 씁니다. |
+| 엔진 | 키 발급 | 기본 모델 | 비고 |
+|---|---|---|---|
+| 제미나이 | [AI Studio](https://aistudio.google.com/apikey) | 3.8 Flash부터 자동 전환 | 붐비거나(503) 한도 초과(429)·25초 무응답이면 다음 모델로 넘어갑니다 |
+| Claude | [Claude 콘솔](https://platform.claude.com/settings/keys) | `claude-sonnet-5-5` | 구조화 출력 사용 |
+| ChatGPT | [OpenAI 플랫폼](https://platform.openai.com/api-keys) | `gpt-5.4-mini` | Chat Completions + JSON 스키마 |
 
-유료 키를 쓰면 영수증 1장에 3.8 Flash는 약 6원, 3.1 Flash-Lite는 약 2.4원이 듭니다(입력 약 2천 토큰, 출력 약 800 토큰 기준).
+모델은 설정에서 바꿀 수 있습니다. "연결 확인" 버튼은 그린 테스트 영수증 한 장을 실제로 인식해서 키·모델·사진 입력이 되는지 확인합니다.
+
+로컬 개발에서는 앱에 키를 넣지 않으면 `.env`의 키(`EXTRACT_PROVIDER`, `GEMINI_API_KEY` 등)를 씁니다.
 
 ### Firebase 배포
 
-웹은 Firebase Hosting, `/api/**`는 Cloud Functions(`api`, 서울 리전 `asia-northeast3`)에서 돕니다. 함수가 쓰는 API 키는 Secret Manager에 둡니다.
+웹은 Firebase Hosting, `/api/**`는 Cloud Functions(`api`, 서울 리전 `asia-northeast3`)에서 돕니다. 함수는 AI 키를 갖지 않습니다.
 
 ```bash
-firebase functions:secrets:set GEMINI_API_KEY   # 처음 한 번, 키를 바꿀 때
-npm run deploy                                  # 웹 빌드 + 함수 번들 + 배포
+npm run deploy   # 웹 빌드 + 함수 번들 + 배포
 ```
+
+- 함수 배포가 "User code failed to load … Timeout after 10000"으로 실패하면 `FUNCTIONS_DISCOVERY_TIMEOUT=60`을 설정하고 다시 배포하세요.
 
 - 웹만 바꿨다면 `npm run build && firebase deploy --only hosting`
 - 서버만 바꿨다면 `npm run build:functions && firebase deploy --only functions`
@@ -105,7 +109,8 @@ JAVA_HOME=~/.jdks/jdk-21.0.12.1+1 ./gradlew assembleDebug
 
 - **JDK 21**이 필요합니다. Android Studio에 들어 있는 JDK 25는 이 Gradle 버전과 맞지 않습니다.
 - 프로젝트 경로에 한글이 있으면 Gradle 빌드가 실패합니다. `C:\dev\…`처럼 영문 경로로 복사해서 빌드하세요.
-- 만든 APK를 `public/download/organize-receipts.apk`에 두고 배포하면 웹의 "앱 받기" 링크로 받을 수 있습니다. 이 파일은 git에 올리지 않습니다.
+- 만든 APK는 `public/download/organize-receipts.apk`에 두고 **git에 함께 올립니다.** 웹의 "앱 받기" 링크는 GitHub의 이 파일([받기](https://github.com/okman82/organize-receipts/raw/main/public/download/organize-receipts.apk))을 가리키므로, push하면 최신 APK가 바로 배포됩니다.
+- AI가 준 영수증 꼭짓점은 사진 속 종이 테두리에 맞춰 보정한 뒤 자릅니다(`refineQuad`). Claude·ChatGPT처럼 위치를 대략적으로만 주는 엔진에서도 영수증이 잘리지 않게 하기 위해서입니다.
 - 앱 아이콘은 `public/icon*.png`, `assets/`, `android/app/src/main/res/mipmap-*`에 이미 만들어져 있습니다.
 
 ### 구조
@@ -129,6 +134,9 @@ JAVA_HOME=~/.jdks/jdk-21.0.12.1+1 ./gradlew assembleDebug
 | `src/lib/validate.ts` | 확인 필요 항목 검사 |
 | `server/gemini.ts` | 제미나이 호출 (JSON 스키마 응답, zod 검증, 모델 자동 전환) |
 | `server/claude.ts` | Claude 호출 (구조화 출력) |
+| `server/openai.ts` | OpenAI(ChatGPT) 호출 |
+| `server/extract.ts` | 요청의 엔진·키로 호출 엔진 선택, 오류 메시지 변환 |
+| `src/components/EngineSheet.tsx` · `src/lib/engine.ts` | AI 엔진 설정 화면, 기기 저장 |
 | `server/prompt.ts` | 인식 지시문 |
 | `server/firebase.ts` | Cloud Functions 진입점 (CORS) |
 | `server/index.ts` | 로컬·자체 서버 진입점 |

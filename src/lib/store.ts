@@ -6,7 +6,13 @@ import type { Expense } from "./expense";
 
 export type ReceiptStatus = "new" | "extracting" | "done" | "error";
 
-export type Folder = { id: string; name: string; createdAt: number };
+export type Folder = {
+  id: string;
+  name: string;
+  createdAt: number;
+  /** 잔고: money available for this folder, so the screen can show what's left after its receipts. */
+  balance?: number;
+};
 
 export type Receipt = {
   id: string;
@@ -183,8 +189,8 @@ export function useReceipts() {
   }, []);
 
   /** Opens the new folder unless `stay` is set (e.g. when it's only a destination for moved receipts). */
-  const createFolder = useCallback((name: string, stay = false) => {
-    const folder: Folder = { id: newId(), name: name.trim(), createdAt: Date.now() };
+  const createFolder = useCallback((name: string, { stay = false, balance }: { stay?: boolean; balance?: number } = {}) => {
+    const folder: Folder = { id: newId(), name: name.trim(), createdAt: Date.now(), ...(balance != null ? { balance } : {}) };
     setFolders((prev) => [...prev, folder]);
     if (!stay) setActiveFolderId(folder.id);
     return folder;
@@ -192,6 +198,17 @@ export function useReceipts() {
 
   const renameFolder = useCallback((id: string, name: string) => {
     setFolders((prev) => prev.map((f) => (f.id === id ? { ...f, name: name.trim() } : f)));
+  }, []);
+
+  /** Sets or clears (null) a folder's 잔고. */
+  const setFolderBalance = useCallback((id: string, balance: number | null) => {
+    setFolders((prev) =>
+      prev.map((f) => {
+        if (f.id !== id) return f;
+        const { balance: _old, ...rest } = f;
+        return balance == null ? rest : { ...rest, balance };
+      }),
+    );
   }, []);
 
   /** Deletes a folder and every receipt in it. Deleting the last folder leaves none until the user makes one. */
@@ -221,6 +238,7 @@ export function useReceipts() {
     moveToFolder,
     createFolder,
     renameFolder,
+    setFolderBalance,
     removeFolder,
   };
 }

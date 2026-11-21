@@ -4,4 +4,7 @@ dist
 *.local
 test-receipts
 .firebase
-public/download/*.apk
+.vercel
+
+.vercel
+.env*
