@@ -1,7 +1,9 @@
 import { PROVIDERS, type EngineConfig, type ExtractRequest, type Provider, type ReceiptData } from "../shared/receipt.js";
 import { claudeHttpError, extractWithClaude } from "./claude.js";
-import { extractWithGemini, geminiHttpError } from "./gemini.js";
-import { extractWithOpenAI, openaiHttpError } from "./openai.js";
+import { checkGeminiKey, extractWithGemini, geminiHttpError } from "./gemini.js";
+import { ApiError } from "@google/genai";
+import Anthropic from "@anthropic-ai/sdk";
+import { extractWithOpenAI, OpenAIError, openaiHttpError } from "./openai.js";
 import { ExtractError } from "./prompt.js";
 
 const MEDIA_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -86,4 +88,25 @@ export function toHttpError(error: unknown): { status: number; message: string }
   if (mapped) return mapped;
   if (error instanceof Error) return { status: 500, message: `서버 오류: ${error.message}` };
   return { status: 500, message: "알 수 없는 서버 오류" };
+}
+
+/**
+ * "연결 확인": Gemini only lists models (fast, unaffected by free-tier congestion); the other engines
+ * read the small test image the app sends, which also proves they accept photos.
+ */
+export async function checkEngine(req: ExtractRequest): Promise<void> {
+  const engine = resolveEngine(req.engine);
+  if (engine.provider === "gemini") return checkGeminiKey(engine.apiKey);
+  await extractReceipt(req);
+}
+
+/** The AI company's own error message, short and with the user's key masked, for the settings screen. */
+export function providerDetail(error: unknown, apiKey: string | undefined): string {
+  let raw = "";
+  if (error instanceof ApiError || error instanceof Anthropic.APIError || error instanceof OpenAIError) raw = error.message;
+  if (!raw) return "";
+  // SDK messages often wrap the provider's JSON; keep just its "message".
+  const inner = /"message"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(raw)?.[1] ?? raw;
+  const masked = apiKey ? inner.split(apiKey).join("***") : inner;
+  return masked.replace(/\s+/g, " ").trim().slice(0, 200);
 }

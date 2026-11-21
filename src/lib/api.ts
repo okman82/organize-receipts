@@ -45,7 +45,7 @@ export class ExtractFailure extends Error {
  * up before real receipts are sent. Costs one small request.
  */
 export async function testEngine(engine: EngineConfig): Promise<void> {
-  await requestOnce(await testImage(), { width: 360, height: 480 }, engine);
+  await requestOnce(await testImage(), { width: 360, height: 480 }, engine, true);
 }
 
 async function testImage(): Promise<string> {
@@ -68,13 +68,14 @@ async function requestOnce(
   image: string,
   size: { width: number; height: number },
   engine: EngineConfig | null,
+  checkOnly = false,
 ): Promise<ReceiptData> {
   let res: Response;
   try {
     res = await fetch(`${API_BASE}/api/extract`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image, mediaType: "image/jpeg", ...size, ...(engine ? { engine } : {}) }),
+      body: JSON.stringify({ image, mediaType: "image/jpeg", ...size, ...(engine ? { engine } : {}), ...(checkOnly ? { checkOnly } : {}) }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (e) {
@@ -88,7 +89,9 @@ async function requestOnce(
   } catch {
     throw new ExtractFailure(`서버 응답 오류 (${res.status})`, RETRYABLE.has(res.status));
   }
-  if ("error" in body) throw new ExtractFailure(body.error, RETRYABLE.has(res.status));
+  if ("error" in body)
+    throw new ExtractFailure(body.detail ? `${body.error} (AI 회사 답: ${body.detail})` : body.error, RETRYABLE.has(res.status));
+  if (!("data" in body)) return undefined as unknown as ReceiptData; // "연결 확인" passed (ok: true)
   return body.data;
 }
 

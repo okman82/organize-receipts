@@ -25,7 +25,8 @@ export function EngineSheet({ onClose }: Props) {
   }, [onClose]);
 
   const info = ENGINE_INFO[provider];
-  const apiKey = keys[provider]?.trim() ?? "";
+  // Pasting often brings spaces, line breaks or invisible zero-width characters along; drop them.
+  const apiKey = (keys[provider] ?? "").replace(/[\s\u200b-\u200d\ufeff]/g, "");
   const engine = {
     provider,
     apiKey,
@@ -130,7 +131,12 @@ export function EngineSheet({ onClose }: Props) {
             <button className="btn" disabled={!apiKey || check.state === "checking"} onClick={() => void runCheck()}>
               {check.state === "checking" ? "확인 중…" : "연결 확인"}
             </button>
-            {check.state === "ok" && <span className="check-ok">✓ 사진 인식까지 확인했습니다</span>}
+            {check.state === "ok" && (
+              <span className="check-ok">
+                {/* Gemini is checked by listing models only, so a busy free tier can't fail a good key. */}
+                {provider === "gemini" ? "✓ 키가 정상입니다" : "✓ 사진 인식까지 확인했습니다"}
+              </span>
+            )}
             {check.state === "fail" && <span className="check-fail">{check.message}</span>}
           </div>
 

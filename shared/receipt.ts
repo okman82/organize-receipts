@@ -53,5 +53,11 @@ export type ExtractRequest = {
   width?: number;
   height?: number;
   engine?: EngineConfig;
+  /** Settings' "연결 확인": only prove the key works (Gemini skips reading the image entirely). */
+  checkOnly?: boolean;
 };
-export type ExtractResponse = { data: ReceiptData } | { error: string };
+export type ExtractResponse =
+  | { data: ReceiptData }
+  | { ok: true }
+  /** `detail`: the AI company's own message (key masked), sent back for "연결 확인" failures. */
+  | { error: string; detail?: string };

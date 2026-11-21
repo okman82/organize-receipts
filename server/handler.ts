@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ExtractRequest, ExtractResponse } from "../shared/receipt.js";
-import { extractReceipt, serverProvider, toHttpError } from "./extract.js";
+import { checkEngine, extractReceipt, providerDetail, serverProvider, toHttpError } from "./extract.js";
 
 const MAX_BODY_BYTES = 15 * 1024 * 1024;
 
@@ -22,14 +22,24 @@ export async function handleExtract(req: IncomingMessage, res: ServerResponse): 
 
 /** Recognizes the receipt in a raw JSON request body and returns the HTTP response to send. */
 export async function runExtract(rawBody: string): Promise<{ status: number; body: ExtractResponse }> {
+  let request: ExtractRequest;
   try {
-    const request = JSON.parse(rawBody) as ExtractRequest;
+    request = JSON.parse(rawBody) as ExtractRequest;
+  } catch {
+    return { status: 400, body: { error: "잘못된 요청 본문입니다." } };
+  }
+  try {
+    if (request.checkOnly) {
+      await checkEngine(request);
+      return { status: 200, body: { ok: true } };
+    }
     return { status: 200, body: { data: await extractReceipt(request) } };
   } catch (error) {
-    if (error instanceof SyntaxError) return { status: 400, body: { error: "잘못된 요청 본문입니다." } };
     const { status, message } = toHttpError(error);
-    if (status >= 500) console.error("[extract]", error instanceof Error ? error.message : error);
-    return { status, body: { error: message } };
+    if (status >= 500) console.error("[extract]", error instanceof Error ? error.message.split(request.engine?.apiKey || "\u0000").join("***") : error);
+    // The provider's own wording helps tell a wrong key from a blocked model when setting up.
+    const detail = request.checkOnly ? providerDetail(error, request.engine?.apiKey) : "";
+    return { status, body: detail ? { error: message, detail } : { error: message } };
   }
 }
 

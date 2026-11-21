@@ -74,11 +74,11 @@ npm run dev            # http://localhost:5173
 
 | 엔진 | 키 발급 | 기본 모델 | 비고 |
 |---|---|---|---|
-| 제미나이 | [AI Studio](https://aistudio.google.com/apikey) | 3.8 Flash부터 자동 전환 | 붐비거나(503) 한도 초과(429)·25초 무응답이면 다음 모델로 넘어갑니다 |
+| 제미나이 | [AI Studio](https://aistudio.google.com/apikey) | 3.8 Flash → 3.5/3.1 Flash-Lite → 3.6/3.5 Flash 자동 전환 | 모델당 18초·전체 55초 안에서 다음 모델로 넘어갑니다. 바쁨(503)·무응답 모델은 60초, 한도 초과(429)는 10분, 막힌 모델(404)은 하루 건너뜁니다 |
 | Claude | [Claude 콘솔](https://platform.claude.com/settings/keys) | `claude-sonnet-5-5` | 구조화 출력 사용 |
 | ChatGPT | [OpenAI 플랫폼](https://platform.openai.com/api-keys) | `gpt-5.4-mini` | Chat Completions + JSON 스키마 |
 
-모델은 설정에서 바꿀 수 있습니다. "연결 확인" 버튼은 그린 테스트 영수증 한 장을 실제로 인식해서 키·모델·사진 입력이 되는지 확인합니다.
+모델은 설정에서 바꿀 수 있습니다. "연결 확인"은 제미나이면 모델 목록만 불러 키를 확인하고(약 1초, 무료 등급 혼잡과 무관), Claude·ChatGPT는 그린 테스트 영수증 한 장을 실제로 인식해 봅니다. 실패하면 AI 회사의 원래 오류 문구(키는 가림)를 함께 보여 줍니다.
 
 로컬 개발에서는 앱에 키를 넣지 않으면 `.env`의 키(`EXTRACT_PROVIDER`, `GEMINI_API_KEY` 등)를 씁니다.
 
