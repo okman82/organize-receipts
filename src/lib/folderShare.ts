@@ -1,7 +1,7 @@
 import type { SharedFolder } from "../../shared/receipt";
 import { accountOf, summaryLine } from "./expense";
 import { API_BASE, isNativeApp } from "./platform";
-import type { Folder, Receipt } from "./store";
+import { folderBalance, type Folder, type Receipt } from "./store";
 
 /** Where viewers open shared folders; the installed app links to the website. */
 const SITE = isNativeApp ? "https://organize-receipts.vercel.app" : location.origin;
@@ -12,7 +12,7 @@ export const shareUrl = (id: string) => `${SITE}/s/${id}`;
 export function sharedContent(folder: Folder, receipts: Receipt[]): Omit<SharedFolder, "updatedAt"> {
   return {
     name: folder.name,
-    balance: folder.balance ?? null,
+    balance: folderBalance(folder),
     rows: receipts
       .filter((r) => r.folderId === folder.id && r.data)
       .sort((a, b) => a.seq - b.seq)

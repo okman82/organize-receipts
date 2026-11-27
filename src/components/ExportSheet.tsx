@@ -82,10 +82,10 @@ export function ExportSheet({ receipts, folderName, onClose }: Props) {
                 </p>
               )}
             </div>
-          ) : receipts.length === 0 ? (
-            <p className="empty">PDF로 만들 영수증이 없습니다.</p>
+          ) : receipts.every((r) => r.manual) ? (
+            <p className="empty">PDF로 만들 영수증 사진이 없습니다. (직접 입력한 항목은 엑셀에만 들어갑니다)</p>
           ) : (
-            <PdfTab receipts={receipts} folderName={folderName} />
+            <PdfTab receipts={receipts.filter((r) => !r.manual)} folderName={folderName} />
           )}
         </div>
       </div>

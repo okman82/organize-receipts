@@ -6,12 +6,17 @@ import type { Expense } from "./expense";
 
 export type ReceiptStatus = "new" | "extracting" | "done" | "error";
 
+/** Money added to a folder's 잔고, with when and why. */
+export type Deposit = { id: string; date: string; amount: number; memo: string };
+
 export type Folder = {
   id: string;
   name: string;
   createdAt: number;
-  /** 잔고: money available for this folder, so the screen can show what's left after its receipts. */
+  /** 처음 잔고: the starting money for this folder (more is added as deposits). */
   balance?: number;
+  /** Money added later (금액 추가), each with a date and details. */
+  deposits?: Deposit[];
   /** Set while the folder is shared read-only; ownerKey proves this device may update or end the share. */
   share?: { id: string; ownerKey: string };
 };
@@ -34,6 +39,8 @@ export type Receipt = {
   crop?: Quad;
   /** Clockwise degrees applied on top of the crop (0/90/180/270). */
   rotation?: number;
+  /** Typed in by hand with no photo (blob is empty, url ""); left out of the photo PDF. */
+  manual?: boolean;
   /** Set while a temporary failure waits to be retried automatically. */
   retry?: { attempts: number; next: number };
 };
@@ -46,6 +53,12 @@ const FOLDERS_KEY = "folders:v1";
 const ACTIVE_FOLDER_KEY = "activeFolder";
 const imgKey = (id: string) => `receipt-img:${id}`;
 const origKey = (id: string) => `receipt-orig:${id}`;
+
+/** 잔고 = 처음 잔고 + every 금액 추가; null when the folder has neither (no balance shown). */
+export function folderBalance(f: Folder): number | null {
+  if (f.balance == null && !f.deposits?.length) return null;
+  return (f.balance ?? 0) + (f.deposits ?? []).reduce((s, d) => s + d.amount, 0);
+}
 
 /** "2026년 10월분" for the month containing `date`. */
 export function monthFolderName(date: Date): string {
@@ -87,6 +100,7 @@ export function useReceipts() {
       }));
       const withImages = await Promise.all(
         meta.map(async (r) => {
+          if (r.manual) return { ...r, blob: new Blob(), url: "" };
           const blob = await get<Blob>(imgKey(r.id));
           return blob ? { ...r, blob, url: URL.createObjectURL(blob) } : null;
         }),
@@ -143,6 +157,26 @@ export function useReceipts() {
     }
     setReceipts((prev) => [...prev, ...added]);
     return added;
+  }, []);
+
+  /** A receipt typed in by hand, with no photo; returns its id so the detail screen can open it. */
+  const addManual = useCallback((folderId: string, data: ReceiptData) => {
+    const id = newId();
+    const receipt: ReceiptWithImage = {
+      id,
+      folderId,
+      seq: nextSeq(folderId),
+      createdAt: Date.now(),
+      width: 0,
+      height: 0,
+      status: "done",
+      manual: true,
+      data,
+      blob: new Blob(),
+      url: "",
+    };
+    setReceipts((prev) => [...prev, receipt]);
+    return id;
   }, []);
 
   const update = useCallback((id: string, patch: Partial<Receipt>) => {
@@ -202,6 +236,19 @@ export function useReceipts() {
     setFolders((prev) => prev.map((f) => (f.id === id ? { ...f, name: name.trim() } : f)));
   }, []);
 
+  /** 금액 추가: records money added to the folder's 잔고. */
+  const addDeposit = useCallback((folderId: string, deposit: Omit<Deposit, "id">) => {
+    setFolders((prev) =>
+      prev.map((f) => (f.id === folderId ? { ...f, deposits: [...(f.deposits ?? []), { ...deposit, id: newId() }] } : f)),
+    );
+  }, []);
+
+  const removeDeposit = useCallback((folderId: string, depositId: string) => {
+    setFolders((prev) =>
+      prev.map((f) => (f.id === folderId ? { ...f, deposits: (f.deposits ?? []).filter((d) => d.id !== depositId) } : f)),
+    );
+  }, []);
+
   /** Starts (or, with null, ends) a folder's read-only share. */
   const setFolderShare = useCallback((id: string, share: Folder["share"] | null) => {
     setFolders((prev) =>
@@ -244,6 +291,7 @@ export function useReceipts() {
     setActiveFolder: setActiveFolderId,
     loaded,
     add,
+    addManual,
     update,
     replaceImage,
     getOriginal,
@@ -253,6 +301,8 @@ export function useReceipts() {
     renameFolder,
     setFolderBalance,
     setFolderShare,
+    addDeposit,
+    removeDeposit,
     removeFolder,
   };
 }

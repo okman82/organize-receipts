@@ -20,16 +20,21 @@ type Props = {
   onClose: () => void;
 };
 
-export function ReceiptDetail({ receipt: r, issues, store, onExtract, onClose }: Props) {
+export function ReceiptDetail({ receipt: r, issues, store, onExtract, onClose: close }: Props) {
   const d = r.data;
   const [cropping, setCropping] = useState(false);
+  // A hand-typed receipt closed before anything was entered isn't kept as an empty row.
+  const onClose = () => {
+    if (r.manual && !d?.merchant && d?.total == null && !d?.items.length) void store.remove([r.id]);
+    close();
+  };
   useBackClose(true, onClose);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !cropping && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, cropping]);
+  });
 
   // Typing data in by hand counts as done, so a failed receipt stops showing its error.
   const set = (patch: Partial<ReceiptData>) =>
@@ -50,9 +55,15 @@ export function ReceiptDetail({ receipt: r, issues, store, onExtract, onClose }:
         </header>
 
         <div className="modal-body">
-          <div className="detail-image">
-            <img src={r.url} alt={`영수증 #${r.seq}`} />
-          </div>
+          {r.manual ? (
+            <div className="detail-image manual">
+              <p>✎ 영수증 사진 없이 직접 입력한 항목입니다.</p>
+            </div>
+          ) : (
+            <div className="detail-image">
+              <img src={r.url} alt={`영수증 #${r.seq}`} />
+            </div>
+          )}
 
           <div className="detail-form">
             {issues.length > 0 && (
@@ -185,7 +196,7 @@ export function ReceiptDetail({ receipt: r, issues, store, onExtract, onClose }:
             삭제
           </button>
           <div className="spacer" />
-          {canShareFile("receipt.jpg", "image/jpeg") ? (
+          {r.manual ? null : canShareFile("receipt.jpg", "image/jpeg") ? (
             <button className="btn" onClick={() => void shareFiles([photoFile(r)])}>
               <ShareIcon /> 공유
             </button>
@@ -194,15 +205,19 @@ export function ReceiptDetail({ receipt: r, issues, store, onExtract, onClose }:
               사진 저장
             </button>
           )}
-          <button className="btn" onClick={() => setCropping(true)}>
-            ✂ 자르기
-          </button>
-          <button className="btn" onClick={() => void rotateQuarter(store, r)}>
-            ⟳ 회전
-          </button>
-          <button className="btn" disabled={r.status === "extracting"} onClick={() => confirmReextract(r) && onExtract()}>
-            ↻ 다시 인식
-          </button>
+          {!r.manual && (
+            <>
+              <button className="btn" onClick={() => setCropping(true)}>
+                ✂ 자르기
+              </button>
+              <button className="btn" onClick={() => void rotateQuarter(store, r)}>
+                ⟳ 회전
+              </button>
+              <button className="btn" disabled={r.status === "extracting"} onClick={() => confirmReextract(r) && onExtract()}>
+                ↻ 다시 인식
+              </button>
+            </>
+          )}
           <button className="btn primary" onClick={onClose}>
             완료
           </button>

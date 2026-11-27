@@ -48,7 +48,7 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [autoExtract, setAutoExtract] = useState(() => readFlag(AUTO_EXTRACT_KEY, true));
   const [autoCrop, setAutoCrop] = useState(() => readFlag(AUTO_CROP_KEY, true));
-  const [foldersOpen, setFoldersOpen] = useState<false | "list" | "new">(false);
+  const [foldersOpen, setFoldersOpen] = useState<false | "list" | "new" | "edit">(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [engineOpen, setEngineOpen] = useState(false);
   // Whether an AI engine and key are set on this device; recognition waits until they are.
@@ -313,6 +313,7 @@ export default function App() {
             onOpen={setDetailId}
             onOpenFolders={() => setFoldersOpen("list")}
             onNewFolder={() => setFoldersOpen("new")}
+            onEditFolder={() => setFoldersOpen("edit")}
           />
         )}
       </main>
@@ -381,7 +382,12 @@ export default function App() {
         <ExportSheet receipts={receipts} folderName={folder.name} onClose={() => setExportOpen(false)} />
       )}
       {engineOpen && <EngineSheet onClose={() => setEngineOpen(false)} />}
-      {foldersOpen && <FolderSheet store={library} startNew={foldersOpen === "new"} onClose={() => setFoldersOpen(false)} />}
+      {foldersOpen && <FolderSheet
+          store={library}
+          startNew={foldersOpen === "new"}
+          editId={foldersOpen === "edit" ? activeFolderId : undefined}
+          onClose={() => setFoldersOpen(false)}
+        />}
 
       {detail && (
         <ReceiptDetail

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useBackClose } from "../lib/backStack";
-import { parseWon, won } from "../lib/format";
+import { won, emptyData } from "../lib/format";
 import { photoFile } from "../lib/actions";
 import { canShareFile, shareFiles } from "../lib/share";
-import type { Folder, ReceiptStore, ReceiptWithImage } from "../lib/store";
+import { folderBalance, type Folder, type ReceiptStore, type ReceiptWithImage } from "../lib/store";
 import { ShareIcon } from "./ExportButtons";
 import { Credit } from "./Credit";
 import { PrivacyNote } from "./PrivacyNote";
@@ -21,6 +21,8 @@ type Props = {
   onOpen: (id: string) => void;
   onOpenFolders: () => void;
   onNewFolder: () => void;
+  /** Opens this folder's settings (잔고 and 금액 추가). */
+  onEditFolder: () => void;
 };
 
 const WEEKDAYS = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
@@ -94,6 +96,14 @@ export function Ledger(props: Props) {
     }
   };
 
+  // 직접 입력: a receipt with no photo, opened straight away for typing in (today's date to start).
+  const addManual = () => {
+    const today = new Date();
+    const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    onOpen(store.addManual(folder.id, { ...emptyData(), date }));
+  };
+  const photos = receipts.filter((r) => !r.manual);
+
   const clearAll = () => {
     if (confirm(`"${folder.name}"의 영수증 ${receipts.length}장을 모두 지울까요? 되돌릴 수 없습니다.`))
       void store.remove(receipts.map((r) => r.id));
@@ -116,14 +126,7 @@ export function Ledger(props: Props) {
           <span className="stub-won">₩</span>
           {won(total)}
         </p>
-        <BalanceMeter
-          balance={folder.balance}
-          spent={total}
-          onSet={() => {
-            const text = prompt(`"${folder.name}" 잔고 (비우면 표시 안 함)`, folder.balance != null ? String(folder.balance) : "");
-            if (text !== null) store.setFolderBalance(folder.id, parseWon(text));
-          }}
-        />
+        <BalanceMeter balance={folderBalance(folder) ?? undefined} spent={total} onSet={props.onEditFolder} />
         <p className="stub-meta">
           영수증 {receipts.length}장
           {issues.size > 0 && <span className="stub-warn">확인 필요 {issues.size}장</span>}
@@ -154,6 +157,9 @@ export function Ledger(props: Props) {
         <div className="ledger-empty">
           <h2>첫 영수증을 찍어 보세요</h2>
           <p>찍으면 영수증만 잘라서 날짜·가맹점·금액을 이 목록에 정리합니다.</p>
+          <button className="btn" onClick={addManual}>
+            ✎ 영수증 없이 직접 입력
+          </button>
         </div>
       ) : (
         <>
@@ -174,8 +180,11 @@ export function Ledger(props: Props) {
                   {pending.length}장 인식
                 </button>
               )}
-              {canShareFile("receipt.jpg", "image/jpeg") && (
-                <button className="btn small" onClick={() => void shareFiles(receipts.map(photoFile))}>
+              <button className="btn small" onClick={addManual}>
+                ✎ 직접 입력
+              </button>
+              {photos.length > 0 && canShareFile("receipt.jpg", "image/jpeg") && (
+                <button className="btn small" onClick={() => void shareFiles(photos.map(photoFile))}>
                   <ShareIcon /> 사진
                 </button>
               )}
@@ -203,7 +212,13 @@ export function Ledger(props: Props) {
                       onClick={() => (selecting ? toggle(r.id) : onOpen(r.id))}
                     >
                       {selecting && <span className="entry-check" aria-hidden>{selected.has(r.id) ? "✓" : ""}</span>}
-                      <img className="entry-thumb" src={r.url} alt="" loading="lazy" />
+                      {r.manual ? (
+                        <span className="entry-thumb manual" aria-label="직접 입력">
+                          ✎
+                        </span>
+                      ) : (
+                        <img className="entry-thumb" src={r.url} alt="" loading="lazy" />
+                      )}
                       <span className="entry-main">
                         <span className="entry-title">
                           {r.data?.merchant ?? (r.status === "done" ? "가맹점 미확인" : `영수증 #${r.seq}`)}
@@ -284,7 +299,7 @@ function BalanceMeter({ balance, spent, onSet }: { balance?: number; spent: numb
   const used = balance > 0 ? spent / balance : spent > 0 ? 1 : 0;
   const level = left < 0 ? "over" : used >= 0.8 ? "low" : "ok";
   return (
-    <button className={`balance ${level}`} onClick={onSet} aria-label={`잔고 ${won(balance)}원, ${left < 0 ? `${won(-left)}원 초과` : `남은 금액 ${won(left)}원`}. 눌러서 잔고 바꾸기`}>
+    <button className={`balance ${level}`} onClick={onSet} aria-label={`잔고 ${won(balance)}원, ${left < 0 ? `${won(-left)}원 초과` : `남은 금액 ${won(left)}원`}. 눌러서 잔고와 추가 내역 보기`}>
       <span className="balance-row">
         <span className="balance-label">{left < 0 ? "잔고 초과" : "남은 금액"}</span>
         <span className="balance-left">

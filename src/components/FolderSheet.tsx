@@ -1,20 +1,27 @@
 import { useEffect, useMemo, useState } from "react";
 import { useBackClose } from "../lib/backStack";
 import { won } from "../lib/format";
-import type { Folder, ReceiptStore } from "../lib/store";
+import { folderBalance, type Folder, type ReceiptStore } from "../lib/store";
 import { WonInput } from "./WonInput";
 import { newOwnerKey, publishFolder, sharedContent, shareUrl, unpublishFolder } from "../lib/folderShare";
 import { shareLink } from "../lib/share";
 
-type Props = { store: ReceiptStore; onClose: () => void; /** Opened from "새 폴더": put the cursor in the name field. */ startNew?: boolean };
+type Props = {
+  store: ReceiptStore;
+  onClose: () => void;
+  /** Opened from "새 폴더": put the cursor in the name field. */
+  startNew?: boolean;
+  /** Opened from the 잔고 on the main screen: show this folder's settings right away. */
+  editId?: string;
+};
 
 /** Folder picker: switch, create (e.g. "2026년 11월분"), set name and 잔고, delete folders. */
-export function FolderSheet({ store, onClose, startNew }: Props) {
+export function FolderSheet({ store, onClose, startNew, editId }: Props) {
   const { folders, receipts, activeFolderId } = store;
   const [name, setName] = useState("");
   const [balance, setBalance] = useState<number | null>(null);
   // Folder whose options (이름 · 잔고) are open.
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(editId ?? null);
   useBackClose(true, onClose);
 
   useEffect(() => {
@@ -81,7 +88,7 @@ export function FolderSheet({ store, onClose, startNew }: Props) {
                   </span>
                   <span className="folder-stats">
                     {s?.count ?? 0}장 · {won(s?.total ?? 0)}원
-                    {f.balance != null && <BalanceLeft balance={f.balance} spent={s?.total ?? 0} />}
+                    {folderBalance(f) != null && <BalanceLeft balance={folderBalance(f)!} spent={s?.total ?? 0} />}
                   </span>
                 </button>
                 <button
@@ -166,10 +173,11 @@ function FolderOptions({ folder, onRename, onBalance, store, onDone }: OptionsPr
         <input value={name} onChange={(e) => setName(e.target.value)} onBlur={commitName} />
       </label>
       <label className="field">
-        <span>잔고</span>
+        <span>처음 잔고</span>
         <WonInput value={folder.balance ?? null} onChange={onBalance} />
       </label>
-      <p className="hint">잔고를 넣으면 이 폴더 영수증 합계를 뺀 남은 금액을 보여 줍니다. 비우면 표시하지 않습니다.</p>
+      <Deposits folder={folder} store={store} />
+      <p className="hint">잔고(처음 잔고 + 추가한 금액)에서 이 폴더 영수증 합계를 뺀 남은 금액을 보여 줍니다. 모두 비우면 표시하지 않습니다.</p>
       <FolderShare folder={folder} store={store} />
       <button
         className="btn small"
@@ -254,4 +262,61 @@ function FolderShare({ folder, store }: { folder: Folder; store: ReceiptStore })
       {message && <p className="export-msg">{message}</p>}
     </div>
   );
+}
+
+/** 금액 추가: money added to the 잔고 later, each line with a date, the amount and what it was for. */
+function Deposits({ folder, store }: { folder: Folder; store: ReceiptStore }) {
+  const [amount, setAmount] = useState<number | null>(null);
+  const [memo, setMemo] = useState("");
+  const [date, setDate] = useState(today);
+  const deposits = [...(folder.deposits ?? [])].sort((a, b) => a.date.localeCompare(b.date));
+  const total = folderBalance(folder);
+
+  const add = () => {
+    if (!amount) return;
+    store.addDeposit(folder.id, { date: date || today(), amount, memo: memo.trim() });
+    setAmount(null);
+    setMemo("");
+    setDate(today());
+  };
+
+  return (
+    <div className="deposits">
+      <span className="folder-share-title">금액 추가 내역</span>
+      {deposits.length > 0 && (
+        <ul className="deposit-list">
+          {deposits.map((d) => (
+            <li key={d.id}>
+              <span className="deposit-date">{d.date.slice(5).replace("-", "/")}</span>
+              <span className="deposit-memo">{d.memo || "내용 없음"}</span>
+              <span className="deposit-amount">+{won(d.amount)}</span>
+              <button
+                className="icon-btn small danger"
+                aria-label={`${d.memo || d.date} 추가 금액 삭제`}
+                onClick={() => confirm(`+${won(d.amount)}원 (${d.memo || d.date}) 을 지울까요?`) && store.removeDeposit(folder.id, d.id)}
+              >
+                ✕
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="deposit-form">
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="추가한 날짜" />
+        <WonInput value={amount} onChange={setAmount} />
+      </div>
+      <div className="deposit-form">
+        <input value={memo} placeholder="내용 (예: 11월 지원금)" onChange={(e) => setMemo(e.target.value)} aria-label="추가 내용" />
+        <button className="btn small" onClick={add}>
+          ＋ 금액 추가
+        </button>
+      </div>
+      {total != null && <p className="deposit-total">잔고 합계 {won(total)}원</p>}
+    </div>
+  );
+}
+
+function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
