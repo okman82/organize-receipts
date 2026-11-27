@@ -16,6 +16,7 @@ type Stored = SharedFolder & { ownerHash: string };
 
 const MAX_BODY_BYTES = 512 * 1024;
 const MAX_ROWS = 3000;
+const MAX_DEPOSITS = 500;
 const ID_PATTERN = /^[A-Za-z0-9_-]{16,40}$/;
 
 const pathOf = (id: string) => `shares/${id}.json`;
@@ -86,9 +87,14 @@ function validFolder(folder: SharedFolder | undefined): Omit<SharedFolder, "upda
   if (!folder || typeof folder.name !== "string" || !Array.isArray(folder.rows) || folder.rows.length > MAX_ROWS) return null;
   const text = (v: unknown, max = 200) => (typeof v === "string" ? v.slice(0, max) : null);
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v) : null);
+  const deposits = Array.isArray(folder.deposits) ? folder.deposits.slice(0, MAX_DEPOSITS) : [];
   return {
     name: folder.name.slice(0, 100),
     balance: num(folder.balance),
+    startBalance: num(folder.startBalance),
+    deposits: deposits
+      .map((d) => ({ date: text(d?.date, 10) ?? "", amount: num(d?.amount) ?? 0, memo: text(d?.memo) ?? "" }))
+      .filter((d) => d.amount !== 0),
     rows: folder.rows.map((r) => ({
       seq: num(r.seq) ?? 0,
       date: text(r.date, 10),

@@ -2173,3 +2173,15 @@ input.num {
   font-size: 14px;
   color: var(--ink);
 }
+
+/* 입금 현황 on the shared folder page */
+.deposit-view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.deposit-view .folder-share-title {
+  margin: 0;
+}

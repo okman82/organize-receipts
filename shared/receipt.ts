@@ -77,7 +77,12 @@ export type SharedRow = {
 /** A folder published for read-only viewing. */
 export type SharedFolder = {
   name: string;
+  /** 잔고 = startBalance + every deposit; null when the folder has none. */
   balance: number | null;
+  /** 처음 잔고. */
+  startBalance?: number | null;
+  /** 입금 현황: money added to the 잔고. */
+  deposits?: { date: string; amount: number; memo: string }[];
   rows: SharedRow[];
   updatedAt: number;
 };

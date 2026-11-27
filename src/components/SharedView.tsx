@@ -70,7 +70,7 @@ export function SharedView({ id }: { id: string }) {
                 <span className="stub-won">₩</span>
                 {won(total)}
               </p>
-              {folder.balance != null && <Balance balance={folder.balance} spent={total} />}
+              {folder.balance != null && <Balance folder={folder} balance={folder.balance} spent={total} />}
               <p className="stub-meta">
                 영수증 {folder.rows.length}장 · {updatedLabel(folder.updatedAt)} 기준
               </p>
@@ -112,12 +112,16 @@ export function SharedView({ id }: { id: string }) {
   );
 }
 
-function Balance({ balance, spent }: { balance: number; spent: number }) {
+/** 잔고 meter; tapping it opens 입금 현황 (처음 잔고 and each amount added). */
+function Balance({ folder, balance, spent }: { folder: SharedFolder; balance: number; spent: number }) {
+  const [open, setOpen] = useState(false);
   const left = balance - spent;
   const used = balance > 0 ? spent / balance : spent > 0 ? 1 : 0;
   const level = left < 0 ? "over" : used >= 0.8 ? "low" : "ok";
+  const deposits = folder.deposits ?? [];
   return (
-    <div className={`balance ${level}`}>
+    <>
+    <button className={`balance ${level}`} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`잔고 ${won(balance)}원, 눌러서 입금 현황 ${open ? "닫기" : "보기"}`}>
       <span className="balance-row">
         <span className="balance-label">{left < 0 ? "잔고 초과" : "남은 금액"}</span>
         <span className="balance-left">
@@ -133,9 +137,39 @@ function Balance({ balance, spent }: { balance: number; spent: number }) {
         <span>
           잔고 {won(balance)} − 사용 {won(spent)}
         </span>
-        <span>{Math.round(used * 100)}% 사용</span>
+        <span>
+          {Math.round(used * 100)}% 사용 {open ? "▴" : "▾"}
+        </span>
       </span>
-    </div>
+    </button>
+    {open && (
+      <div className="deposit-view">
+        <p className="folder-share-title">입금 현황</p>
+        <ul className="deposit-list">
+          {folder.startBalance != null && (
+            <li>
+              <span className="deposit-date">처음</span>
+              <span className="deposit-memo">처음 잔고</span>
+              <span className="deposit-amount">{won(folder.startBalance)}</span>
+            </li>
+          )}
+          {deposits.map((d, i) => (
+            <li key={i}>
+              <span className="deposit-date">{d.date ? d.date.slice(5).replace("-", "/") : "-"}</span>
+              <span className="deposit-memo">{d.memo || "내용 없음"}</span>
+              <span className="deposit-amount">+{won(d.amount)}</span>
+            </li>
+          ))}
+          {folder.startBalance == null && deposits.length === 0 && (
+            <li>
+              <span className="deposit-memo">입금 내역이 없습니다.</span>
+            </li>
+          )}
+        </ul>
+        <p className="deposit-total">잔고 합계 {won(balance)}원</p>
+      </div>
+    )}
+    </>
   );
 }
 

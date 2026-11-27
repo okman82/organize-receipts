@@ -13,6 +13,10 @@ export function sharedContent(folder: Folder, receipts: Receipt[]): Omit<SharedF
   return {
     name: folder.name,
     balance: folderBalance(folder),
+    startBalance: folder.balance ?? null,
+    deposits: [...(folder.deposits ?? [])]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map(({ date, amount, memo }) => ({ date, amount, memo })),
     rows: receipts
       .filter((r) => r.folderId === folder.id && r.data)
       .sort((a, b) => a.seq - b.seq)
