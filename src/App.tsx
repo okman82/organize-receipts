@@ -12,6 +12,7 @@ import { quadFromCorners } from "./lib/crop";
 import { aiCropQuad, processPhoto, renderCrop, rotateImage, withTimeout } from "./lib/image";
 import { useBackClose } from "./lib/backStack";
 import { currentEngine, onEngineChange } from "./lib/engine";
+import { publishFolder, sharedContent } from "./lib/folderShare";
 import { shareApp } from "./lib/share";
 import { useReceipts, type ReceiptWithImage } from "./lib/store";
 import { findIssues } from "./lib/validate";
@@ -25,6 +26,8 @@ const PROCESS_TIMEOUT_MS = 30_000;
 /** Waits between automatic retries of a temporarily failed recognition; one entry per attempt. */
 const AUTO_RETRY_DELAYS_MS = [60_000, 120_000, 300_000, 600_000, 1_800_000];
 const RETRY_CHECK_MS = 15_000;
+/** Settle time before a shared folder's changes are published. */
+const SHARE_SYNC_DELAY_MS = 3_000;
 const IMAGE_EXT = /\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i;
 
 export default function App() {
@@ -82,6 +85,25 @@ export default function App() {
   }, [notice]);
 
   const issues = useMemo(() => findIssues(receipts), [receipts]);
+
+  // Shared folders follow their receipts: a few seconds after a change, publish the new list. Only the
+  // fields viewers see are compared, so status updates during recognition don't trigger uploads.
+  const published = useRef(new Map<string, string>());
+  useEffect(() => {
+    if (!library.loaded) return;
+    const timer = setTimeout(() => {
+      for (const f of library.folders) {
+        if (!f.share) continue;
+        const content = sharedContent(f, library.receipts);
+        const signature = JSON.stringify(content);
+        if (published.current.get(f.id) === signature) continue;
+        published.current.set(f.id, signature);
+        // On failure (offline, server busy) forget it, so the next change tries again.
+        void publishFolder(content, f.share).catch(() => published.current.delete(f.id));
+      }
+    }, SHARE_SYNC_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [library.folders, library.receipts, library.loaded]);
 
   // Latest toggle values for the queue worker, which outlives the render that started it.
   const settings = useRef({ autoCrop, autoExtract });

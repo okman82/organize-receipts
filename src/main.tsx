@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";
 import App from "./App";
+import { SharedView } from "./components/SharedView";
 import { isNativeApp } from "./lib/platform";
 import "./index.css";
 
@@ -18,8 +19,9 @@ if (!isNativeApp) registerSW({
   },
 });
 
+// /s/<id> is a folder someone shared: show it read-only instead of the app.
+const shared = /^\/s\/([A-Za-z0-9_-]{16,40})\/?$/.exec(location.pathname);
+
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+  <StrictMode>{shared ? <SharedView id={shared[1]} /> : <App />}</StrictMode>,
 );

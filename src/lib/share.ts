@@ -81,12 +81,16 @@ function userActivation(): { isActive: boolean } | undefined {
 /** Address people should open; the live site even when shared from a local dev copy. */
 const APP_URL = "https://organize-receipts.vercel.app";
 
+/** Shares a link to the app itself (see shareLink). */
+export function shareApp(): Promise<"shared" | "copied" | "cancelled" | "failed"> {
+  return shareLink({ title: "영수증 정리", text: "영수증을 찍으면 날짜·가맹점·금액을 정리하고 PDF·엑셀로 만들어 주는 앱", url: APP_URL });
+}
+
 /**
- * Shares a link to the app itself. Uses the share sheet where there is one, otherwise copies the link.
+ * Shares a link. Uses the share sheet where there is one, otherwise copies the link.
  * Returns what happened so the caller can say so.
  */
-export async function shareApp(): Promise<"shared" | "copied" | "cancelled" | "failed"> {
-  const data = { title: "영수증 정리", text: "영수증을 찍으면 날짜·가맹점·금액을 정리하고 PDF·엑셀로 만들어 주는 앱", url: APP_URL };
+export async function shareLink(data: { title: string; text: string; url: string }): Promise<"shared" | "copied" | "cancelled" | "failed"> {
   if (isNativeApp) {
     try {
       await Share.share(data);
@@ -105,7 +109,7 @@ export async function shareApp(): Promise<"shared" | "copied" | "cancelled" | "f
     }
   }
   try {
-    await navigator.clipboard.writeText(APP_URL);
+    await navigator.clipboard.writeText(data.url);
     return "copied";
   } catch {
     return "failed";

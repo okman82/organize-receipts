@@ -11,6 +11,10 @@ function extractApi(): Plugin {
         const { handleExtract } = await server.ssrLoadModule("/server/handler.ts");
         await handleExtract(req, res);
       });
+      server.middlewares.use("/api/share", async (req, res) => {
+        const { handleShare } = await server.ssrLoadModule("/server/share.ts");
+        await handleShare(req, res);
+      });
       server.middlewares.use("/api/info", async (req, res) => {
         const { handleInfo } = await server.ssrLoadModule("/server/handler.ts");
         handleInfo(req, res);

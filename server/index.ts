@@ -5,6 +5,7 @@ import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serverProvider } from "./extract.js";
 import { handleExtract, handleInfo } from "./handler.js";
+import { handleShare } from "./share.js";
 
 const DIST = resolve(fileURLToPath(new URL("../dist", import.meta.url)));
 const PORT = Number(process.env.PORT ?? 8787);
@@ -29,6 +30,7 @@ createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
   if (url.pathname === "/api/extract") return void handleExtract(req, res);
   if (url.pathname === "/api/info") return handleInfo(req, res);
+  if (url.pathname === "/api/share") return void handleShare(req, res);
 
   let file = normalize(join(DIST, decodeURIComponent(url.pathname)));
   if (!file.startsWith(DIST) || !existsSync(file) || statSync(file).isDirectory()) file = join(DIST, "index.html");

@@ -12,6 +12,8 @@ export type Folder = {
   createdAt: number;
   /** 잔고: money available for this folder, so the screen can show what's left after its receipts. */
   balance?: number;
+  /** Set while the folder is shared read-only; ownerKey proves this device may update or end the share. */
+  share?: { id: string; ownerKey: string };
 };
 
 export type Receipt = {
@@ -200,6 +202,17 @@ export function useReceipts() {
     setFolders((prev) => prev.map((f) => (f.id === id ? { ...f, name: name.trim() } : f)));
   }, []);
 
+  /** Starts (or, with null, ends) a folder's read-only share. */
+  const setFolderShare = useCallback((id: string, share: Folder["share"] | null) => {
+    setFolders((prev) =>
+      prev.map((f) => {
+        if (f.id !== id) return f;
+        const { share: _old, ...rest } = f;
+        return share ? { ...rest, share } : rest;
+      }),
+    );
+  }, []);
+
   /** Sets or clears (null) a folder's 잔고. */
   const setFolderBalance = useCallback((id: string, balance: number | null) => {
     setFolders((prev) =>
@@ -239,6 +252,7 @@ export function useReceipts() {
     createFolder,
     renameFolder,
     setFolderBalance,
+    setFolderShare,
     removeFolder,
   };
 }

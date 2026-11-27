@@ -61,3 +61,23 @@ export type ExtractResponse =
   | { ok: true }
   /** `detail`: the AI company's own message (key masked), sent back for "연결 확인" failures. */
   | { error: string; detail?: string };
+
+/** One receipt as a viewer of a shared folder sees it: the 지출결의서 line, no photo. */
+export type SharedRow = {
+  seq: number;
+  date: string | null;
+  merchant: string | null;
+  account: string | null;
+  /** 내역: attendees, 거래처, car number, memo. */
+  memo: string | null;
+  payment: string | null;
+  total: number | null;
+};
+
+/** A folder published for read-only viewing. */
+export type SharedFolder = {
+  name: string;
+  balance: number | null;
+  rows: SharedRow[];
+  updatedAt: number;
+};
