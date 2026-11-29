@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useBackClose } from "../lib/backStack";
 import { won } from "../lib/format";
-import { folderBalance, type Folder, type ReceiptStore } from "../lib/store";
+import { folderBalance, monthFolderName, type Folder, type ReceiptStore } from "../lib/store";
 import { WonInput } from "./WonInput";
 import { newOwnerKey, publishFolder, sharedContent, shareUrl, unpublishFolder } from "../lib/folderShare";
 import { shareLink } from "../lib/share";
@@ -9,20 +9,27 @@ import { shareLink } from "../lib/share";
 type Props = {
   store: ReceiptStore;
   onClose: () => void;
-  /** Opened from "새 폴더": put the cursor in the name field. */
+  /** Opened from "새 폴더": go straight to the create screen. */
   startNew?: boolean;
-  /** Opened from the 잔고 on the main screen: show this folder's settings right away. */
+  /** Opened from the 잔고 on the main screen: go straight to this folder's settings. */
   editId?: string;
 };
 
-/** Folder picker: switch, create (e.g. "2026년 11월분"), set name and 잔고, delete folders. */
+type View = { kind: "list" } | { kind: "new" } | { kind: "edit"; id: string };
+
+/**
+ * 폴더: a list to switch folders, a create screen, and a settings screen per folder (이름, 잔고·금액 추가,
+ * 공유, 삭제). Each screen has its own header; back returns to the list, or closes the sheet when the
+ * screen was opened directly from the main screen.
+ */
 export function FolderSheet({ store, onClose, startNew, editId }: Props) {
-  const { folders, receipts, activeFolderId } = store;
-  const [name, setName] = useState("");
-  const [balance, setBalance] = useState<number | null>(null);
-  // Folder whose options (이름 · 잔고) are open.
-  const [editing, setEditing] = useState<string | null>(editId ?? null);
+  const initial: View = editId ? { kind: "edit", id: editId } : startNew ? { kind: "new" } : { kind: "list" };
+  const [view, setView] = useState<View>(initial);
+  const direct = initial.kind !== "list";
+  const toList = () => (direct ? onClose() : setView({ kind: "list" }));
   useBackClose(true, onClose);
+  // A screen opened from the list gets its own back step, so back returns to the list.
+  useBackClose(view.kind !== "list" && !direct, () => setView({ kind: "list" }));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -30,114 +37,149 @@ export function FolderSheet({ store, onClose, startNew, editId }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const stats = useMemo(() => {
-    const map = new Map<string, { count: number; total: number }>();
-    for (const r of receipts) {
-      const s = map.get(r.folderId) ?? { count: 0, total: 0 };
-      s.count++;
-      s.total += r.data?.total ?? 0;
-      map.set(r.folderId, s);
-    }
-    return map;
-  }, [receipts]);
-
-  // Newest folder first.
-  const ordered = [...folders].sort((a, b) => b.createdAt - a.createdAt);
-  const duplicate = folders.some((f) => f.name === name.trim());
-
-  const create = () => {
-    if (!name.trim() || duplicate) return;
-    store.createFolder(name, { balance: balance ?? undefined });
-    onClose();
-  };
-
-  const remove = (id: string, label: string) => {
-    const count = stats.get(id)?.count ?? 0;
-    const msg = count
-      ? `"${label}" 폴더와 영수증 ${count}장을 이 기기에서 지울까요? 되돌릴 수 없습니다.`
-      : `"${label}" 폴더를 지울까요?`;
-    if (confirm(msg)) void store.removeFolder(id);
-  };
+  const editing = view.kind === "edit" ? store.folders.find((f) => f.id === view.id) : undefined;
+  const title = view.kind === "new" ? "새 폴더" : view.kind === "edit" ? "폴더 설정" : "폴더";
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal folder-sheet" role="dialog" aria-modal aria-label="폴더" onClick={(e) => e.stopPropagation()}>
+      <div className="modal folder-sheet" role="dialog" aria-modal aria-label={title} onClick={(e) => e.stopPropagation()}>
         <header className="modal-head">
-          <h2>폴더</h2>
+          {view.kind !== "list" && (
+            <button className="icon-btn" onClick={toList} aria-label={direct ? "닫기" : "폴더 목록으로"}>
+              ←
+            </button>
+          )}
+          <h2 className="sheet-title">{title}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="닫기">
             ✕
           </button>
         </header>
 
-        <ul className="folder-list">
-          {ordered.map((f) => {
-            const s = stats.get(f.id);
-            const active = f.id === activeFolderId;
-            return (
-              <li key={f.id} className={active ? "folder-row active" : "folder-row"}>
-                <button
-                  className="folder-pick"
-                  onClick={() => {
-                    store.setActiveFolder(f.id);
-                    onClose();
-                  }}
-                >
-                  <span className="folder-name">
-                    {active && <span className="check">✓</span>}
-                    {f.name}
-                  </span>
-                  <span className="folder-stats">
-                    {s?.count ?? 0}장 · {won(s?.total ?? 0)}원
-                    {folderBalance(f) != null && <BalanceLeft balance={folderBalance(f)!} spent={s?.total ?? 0} />}
-                  </span>
-                </button>
-                <button
-                  className={editing === f.id ? "icon-btn on" : "icon-btn"}
-                  aria-label={`${f.name} 폴더 설정`}
-                  aria-expanded={editing === f.id}
-                  onClick={() => setEditing(editing === f.id ? null : f.id)}
-                >
-                  ⚙
-                </button>
-                <button className="icon-btn danger" aria-label={`${f.name} 삭제`} onClick={() => remove(f.id, f.name)}>
-                  ✕
-                </button>
-                {editing === f.id && (
-                  <FolderOptions
-                    folder={f}
-                    onRename={(next) => store.renameFolder(f.id, next)}
-                    onBalance={(v) => store.setFolderBalance(f.id, v)}
-                    store={store}
-                    onDone={() => setEditing(null)}
-                  />
-                )}
-              </li>
-            );
-          })}
-        </ul>
-
-        <form
-          className="folder-new"
-          onSubmit={(e) => {
-            e.preventDefault();
-            create();
-          }}
-        >
-          <label htmlFor="new-folder">새 폴더</label>
-          <div className="folder-new-row">
-            <input id="new-folder" autoFocus={startNew} value={name} onChange={(e) => setName(e.target.value)} placeholder="폴더명 입력" />
-            <button className="btn primary" type="submit" disabled={!name.trim() || duplicate}>
-              만들기
-            </button>
-          </div>
-          <label className="folder-balance-field">
-            <span>잔고 (선택)</span>
-            <WonInput value={balance} onChange={setBalance} />
-          </label>
-          {duplicate && <p className="export-msg">같은 이름의 폴더가 있습니다.</p>}
-        </form>
+        {view.kind === "list" && (
+          <FolderList store={store} onPick={onClose} onEdit={(id) => setView({ kind: "edit", id })} onNew={() => setView({ kind: "new" })} />
+        )}
+        {view.kind === "new" && <NewFolder store={store} onCreated={onClose} />}
+        {view.kind === "edit" &&
+          (editing ? (
+            <FolderSettings key={editing.id} folder={editing} store={store} onDeleted={toList} onDone={toList} />
+          ) : (
+            <p className="empty">폴더를 찾을 수 없습니다.</p>
+          ))}
       </div>
     </div>
+  );
+}
+
+/** Folders newest first; tap to open one, ⚙ for its settings. */
+function FolderList({
+  store,
+  onPick,
+  onEdit,
+  onNew,
+}: {
+  store: ReceiptStore;
+  onPick: () => void;
+  onEdit: (id: string) => void;
+  onNew: () => void;
+}) {
+  const stats = useFolderStats(store);
+  const ordered = [...store.folders].sort((a, b) => b.createdAt - a.createdAt);
+
+  return (
+    <>
+      <ul className="folder-list">
+        {ordered.map((f) => {
+          const s = stats.get(f.id);
+          const active = f.id === store.activeFolderId;
+          const balance = folderBalance(f);
+          return (
+            <li key={f.id} className={active ? "folder-row active" : "folder-row"}>
+              <button
+                className="folder-pick"
+                onClick={() => {
+                  store.setActiveFolder(f.id);
+                  onPick();
+                }}
+              >
+                <span className="folder-name">
+                  {active && <span className="check">✓</span>}
+                  {f.name}
+                  {f.share && <span className="folder-tag">공유 중</span>}
+                </span>
+                <span className="folder-stats">
+                  {s?.count ?? 0}장 · {won(s?.total ?? 0)}원
+                  {balance != null && <BalanceLeft balance={balance} spent={s?.total ?? 0} />}
+                </span>
+              </button>
+              <button className="icon-btn folder-gear" aria-label={`${f.name} 폴더 설정`} onClick={() => onEdit(f.id)}>
+                ⚙
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="sheet-foot">
+        <button className="btn primary big sheet-cta" onClick={onNew}>
+          ＋ 새 폴더 만들기
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** 새 폴더: name (this and next month suggested) and an optional 처음 잔고. */
+function NewFolder({ store, onCreated }: { store: ReceiptStore; onCreated: () => void }) {
+  const [name, setName] = useState("");
+  const [balance, setBalance] = useState<number | null>(null);
+  const duplicate = store.folders.some((f) => f.name === name.trim());
+  const now = new Date();
+  const suggestions = [monthFolderName(now), monthFolderName(new Date(now.getFullYear(), now.getMonth() + 1, 1))].filter(
+    (n) => !store.folders.some((f) => f.name === n),
+  );
+
+  const create = () => {
+    if (!name.trim() || duplicate) return;
+    store.createFolder(name, { balance: balance ?? undefined });
+    onCreated();
+  };
+
+  return (
+    <form
+      className="sheet-body"
+      onSubmit={(e) => {
+        e.preventDefault();
+        create();
+      }}
+    >
+      <section className="sheet-card">
+        <label className="field">
+          <span>폴더 이름</span>
+          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="폴더명 입력" />
+        </label>
+        {suggestions.length > 0 && (
+          <div className="chips">
+            {suggestions.map((n) => (
+              <button key={n} type="button" className={name === n ? "chip on" : "chip"} onClick={() => setName(n)}>
+                {n}
+              </button>
+            ))}
+          </div>
+        )}
+        {duplicate && <p className="export-msg">같은 이름의 폴더가 있습니다.</p>}
+      </section>
+      <section className="sheet-card">
+        <label className="field">
+          <span>처음 잔고 (선택)</span>
+          <WonInput value={balance} onChange={setBalance} />
+        </label>
+        <p className="hint">넣으면 영수증 합계를 뺀 남은 금액을 보여 줍니다. 나중에 폴더 설정에서 금액을 추가할 수 있습니다.</p>
+      </section>
+      <div className="sheet-foot">
+        <button className="btn primary big sheet-cta" type="submit" disabled={!name.trim() || duplicate}>
+          만들기
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -150,44 +192,95 @@ function BalanceLeft({ balance, spent }: { balance: number; spent: number }) {
   );
 }
 
-type OptionsProps = {
-  folder: Folder;
-  onRename: (name: string) => void;
-  onBalance: (balance: number | null) => void;
-  store: ReceiptStore;
-  onDone: () => void;
-};
+/** Receipt count and total per folder. */
+function useFolderStats(store: ReceiptStore) {
+  return useMemo(() => {
+    const map = new Map<string, { count: number; total: number }>();
+    for (const r of store.receipts) {
+      const s = map.get(r.folderId) ?? { count: 0, total: 0 };
+      s.count++;
+      s.total += r.data?.total ?? 0;
+      map.set(r.folderId, s);
+    }
+    return map;
+  }, [store.receipts]);
+}
 
-/** 폴더 설정: name and 잔고, saved as they're edited. */
-function FolderOptions({ folder, onRename, onBalance, store, onDone }: OptionsProps) {
+/** 폴더 설정: 기본 정보, 잔고(처음 잔고 + 금액 추가), 공유, 삭제 — each in its own card, saved as edited. */
+function FolderSettings({
+  folder,
+  store,
+  onDeleted,
+  onDone,
+}: {
+  folder: Folder;
+  store: ReceiptStore;
+  onDeleted: () => void;
+  onDone: () => void;
+}) {
   const [name, setName] = useState(folder.name);
+  const stats = useFolderStats(store).get(folder.id);
+  const balance = folderBalance(folder);
   const commitName = () => {
     const next = name.trim();
-    if (next && next !== folder.name) onRename(next);
+    if (next && next !== folder.name) store.renameFolder(folder.id, next);
     else setName(folder.name);
   };
+  const remove = () => {
+    const count = stats?.count ?? 0;
+    const msg = count
+      ? `"${folder.name}" 폴더와 영수증 ${count}장을 이 기기에서 지울까요? 되돌릴 수 없습니다.`
+      : `"${folder.name}" 폴더를 지울까요?`;
+    if (!confirm(msg)) return;
+    onDeleted();
+    void store.removeFolder(folder.id);
+  };
+
   return (
-    <div className="folder-options">
-      <label className="field">
-        <span>폴더 이름</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} onBlur={commitName} />
-      </label>
-      <label className="field">
-        <span>처음 잔고</span>
-        <WonInput value={folder.balance ?? null} onChange={onBalance} />
-      </label>
-      <Deposits folder={folder} store={store} />
-      <p className="hint">잔고(처음 잔고 + 추가한 금액)에서 이 폴더 영수증 합계를 뺀 남은 금액을 보여 줍니다. 모두 비우면 표시하지 않습니다.</p>
-      <FolderShare folder={folder} store={store} />
-      <button
-        className="btn small"
-        onClick={() => {
-          commitName();
-          onDone();
-        }}
-      >
-        완료
-      </button>
+    <div className="sheet-body">
+      <section className="sheet-card">
+        <h3 className="sheet-card-title">기본 정보</h3>
+        <label className="field">
+          <span>폴더 이름</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} onBlur={commitName} />
+        </label>
+        <p className="hint">
+          영수증 {stats?.count ?? 0}장 · 합계 {won(stats?.total ?? 0)}원
+          {balance != null && <BalanceLeft balance={balance} spent={stats?.total ?? 0} />}
+        </p>
+      </section>
+
+      <section className="sheet-card">
+        <h3 className="sheet-card-title">잔고</h3>
+        <label className="field">
+          <span>처음 잔고</span>
+          <WonInput value={folder.balance ?? null} onChange={(v) => store.setFolderBalance(folder.id, v)} />
+        </label>
+        <Deposits folder={folder} store={store} />
+        <p className="hint">잔고(처음 잔고 + 추가한 금액)에서 영수증 합계를 뺀 남은 금액을 메인 화면에 보여 줍니다.</p>
+      </section>
+
+      <section className="sheet-card">
+        <FolderShare folder={folder} store={store} />
+      </section>
+
+      <section className="sheet-card danger-zone">
+        <button className="btn ghost danger" onClick={remove}>
+          이 폴더 삭제
+        </button>
+      </section>
+
+      <div className="sheet-foot">
+        <button
+          className="btn primary big sheet-cta"
+          onClick={() => {
+            commitName();
+            onDone();
+          }}
+        >
+          완료
+        </button>
+      </div>
     </div>
   );
 }

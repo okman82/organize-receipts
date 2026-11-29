@@ -2185,3 +2185,95 @@ input.num {
 .deposit-view .folder-share-title {
   margin: 0;
 }
+
+/* ---------- folder sheet screens (list / 새 폴더 / 폴더 설정) ---------- */
+.folder-sheet {
+  min-height: 60dvh;
+}
+
+.sheet-title {
+  flex: 1;
+}
+
+.folder-sheet .modal-head {
+  gap: 4px;
+}
+
+.sheet-body {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px 0;
+}
+
+.sheet-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+}
+
+.sheet-card-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 750;
+}
+
+.sheet-card .hint {
+  margin: 0;
+}
+
+.sheet-card .folder-share {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.danger-zone {
+  align-items: flex-start;
+}
+
+.sheet-foot {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding: 12px 14px calc(env(safe-area-inset-bottom) + 14px);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+
+.sheet-cta {
+  width: 100%;
+}
+
+.folder-list {
+  flex: 1;
+}
+
+.folder-row {
+  padding-right: 4px;
+}
+
+.folder-gear {
+  font-size: 18px;
+}
+
+.folder-tag {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 2px 8px;
+  align-self: center;
+}
+
+.sheet-card input {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
